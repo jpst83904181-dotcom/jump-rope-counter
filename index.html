@@ -459,6 +459,28 @@ input[type="range"]{
   body.hud-scrolled .brand{margin-right:auto}
 }
 @media (min-width:1040px){ .mini-hud{display:none !important} }
+
+/* ===== 적응형 임계 UI (소리 탭) ===== */
+.level-readout{
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+  padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel-2);
+  font-size:14px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--text);
+}
+.level-readout .level-chip{
+  display:inline-flex; align-items:center; min-height:26px; padding:1px 10px; border-radius:999px;
+  font-size:11.5px; font-weight:800; color:var(--mint); background:var(--soft-m); border:1px solid var(--soft-m-line); white-space:nowrap;
+}
+.level-readout .level-chip.off{color:var(--muted); background:var(--panel-3); border-color:var(--line-2)}
+.adv .adv-switch{margin:8px 0 4px}
+.adv-row label.grow{flex:1 1 220px; width:100%}
+.adv-row label.grow input[type="range"]{width:100%; margin-top:2px}
+.adv-row label.grow b{color:var(--accent); font-variant-numeric:tabular-nums; margin-left:6px}
+.adv .chip-row{margin:2px 0 8px}
+.guide-line{
+  padding:8px 12px; border-radius:12px; border:1px solid var(--line); background:var(--panel-2);
+  color:var(--text); font-weight:700; font-size:12.5px;
+}
+.guide-line.warn{border-color:rgba(251,191,36,.5); background:var(--soft-warn)}
 </style>
 </head>
 <body>
@@ -571,46 +593,64 @@ input[type="range"]{
     <section id="tab-audio" class="tab-panel active card" role="tabpanel" aria-label="소리 마이크">
       <div class="panel-head">
         <h2>🎙️ 소리(마이크)로 세기</h2>
-        <p class="panel-desc">줄이 바닥을 치는 고역 "딱!" 소리를 실시간으로 감지합니다. (대역 필터 1.2–6 kHz, 아래 고급에서 튜닝)</p>
+        <p class="panel-desc">줄이 바닥을 치는 착지음(기본 대역 150–6,000 Hz)을 <b>자동 임계(적응형)</b>로 감지합니다. 최근 4초의 소리 범위(p10~p95)에 맞춰 감지 기준을 스스로 조정해 작은 마이크 볼륨·체육관 소음에서도 잡혀요.</p>
       </div>
       <div class="ctrl-row">
         <button id="micBtn" class="accent-btn" type="button">🎤 마이크 켜기</button>
         <span class="status-chip" id="micStatus" data-state="off">마이크 꺼짐</span>
         <button id="calibBtn" class="ghost-btn" type="button" disabled>🔇 주변 소음 측정 (3초)</button>
       </div>
-      <p class="hint" id="calibInfo">마이크를 켜고 주변 소음을 측정하면 노이즈 플로어에 맞는 임계값을 자동으로 설정해 드려요.</p>
-      <div class="note-box" id="audioMusicNote">🎧 <strong>소리 모드에서는 이어폰 사용을 권장해요.</strong> 스피커로 음악을 크게 틀면 음악 소리가 마이크에 들어가 오인식이 생길 수 있어요. 음악과 함께 시작하면 주변 소음을 자동으로 다시 측정해 민감도를 맞춰 드립니다.</div>
+      <p class="hint" id="calibInfo">마이크를 켜면 자동 임계(적응형)로 바로 측정할 수 있어요. 고정 임계값을 원하면 아래 고급에서 자동 임계를 끄거나 주변 소음 측정(3초)을 눌러 보세요.</p>
+      <div class="level-readout" id="audioLevelInfo" aria-live="off"><span id="audLevelText">현재 음량 — dB / 감지 기준 — dB</span><span class="level-chip" id="audioModeChip">자동 임계</span></div>
+      <div class="note-box" id="audioMusicNote">🎧 <strong>소리 모드에서는 이어폰 사용을 권장해요.</strong> 스피커로 음악을 크게 틀면 음악 소리가 마이크에 들어가 오인식이 생길 수 있어요. 자동 임계(적응형)는 음악에 맞춰 기준을 알아서 조정합니다.</div>
 
       <div class="slider-grid two">
         <label class="slider-row">
-          <span>민감도 (임계값) <b id="thrVal">−38.0 dB</b></span>
-          <input type="range" id="thrSlider" min="-60" max="-12" step="0.5" value="-38">
-          <span class="slider-scale"><span>둔감 (높은 소리만)</span><span>민감 (작은 소리도)</span></span>
+          <span>민감도 <b id="audSensVal">6 · 감도 57%</b></span>
+          <input type="range" id="audSens" min="1" max="10" step="1" value="6">
+          <span class="slider-scale"><span>둔감 (큰 소리만)</span><span>민감 (작은 소리도)</span></span>
         </label>
         <label class="slider-row">
           <span>최소 간격 (쿨다운) <b id="coolVal">220 ms</b></span>
           <input type="range" id="coolSlider" min="40" max="400" step="5" value="220">
-          <span class="slider-scale"><span>빠른 뛰기 허용</span><span>느린 뛰기</span></span>
+          <span class="slider-scale"><span>빠른 뛰기 허용 (구보 85~110)</span><span>느린 뛰기</span></span>
         </label>
       </div>
       <div class="chip-row" id="audioCoolPresets" role="group" aria-label="쿨다운 프리셋">
-        <button class="chip cool-preset active" data-ms="220" type="button">일반 220ms</button>
+        <button class="chip cool-preset active" data-ms="220" type="button">일반 220ms (오른발·단일)</button>
         <button class="chip cool-preset" data-ms="110" type="button">구보·고속 110ms</button>
-        <button class="chip cool-preset" data-ms="85" type="button">초고속 85ms</button>
+        <button class="chip cool-preset" data-ms="85" type="button">초고속 85ms (양발)</button>
       </div>
 
       <div class="graph-wrap">
-        <canvas id="audioGraph" class="graph" height="180" aria-label="실시간 소리 파형과 임계선"></canvas>
+        <canvas id="audioGraph" class="graph" height="180" aria-label="실시간 소리 파형과 감지 기준선"></canvas>
         <div class="graph-legend">
-          <span class="lg-wave">━ 음압(dB)</span><span class="lg-thr">┅ 임계선</span><span class="lg-peak">● 감지 피크</span>
+          <span class="lg-wave">━ 음압(dB)</span><span class="lg-thr">┅ 감지 기준</span><span class="lg-peak">● 감지 피크</span>
           <span class="graph-live" id="audioPeakInfo">감지 0회 · 대기</span>
         </div>
       </div>
 
       <details class="adv">
-        <summary>고급: 감지 대역 튜닝 (기본 1200–6000 Hz)</summary>
+        <summary>고급: 자동 임계 · 고정 임계값 · 감지 대역 (기본 150–6000 Hz)</summary>
+        <label class="switch-row adv-switch">
+          <span class="switch-text">
+            <strong>자동 임계(적응형)</strong>
+            <small>최근 4초 블록 소리의 p10~p95 범위로 감지 기준을 자동으로 정합니다 (기본 ON). 끄면 아래 고정 dB 임계값을 사용해요.</small>
+          </span>
+          <input type="checkbox" id="chkAdaptive" class="switch" checked>
+        </label>
         <div class="adv-row">
-          <label>하한(Hz)<input type="number" id="bandLo" min="300" max="8000" step="50" value="1200" inputmode="numeric"></label>
+          <label class="grow">고정 임계값 <b id="thrVal">−38.0 dB</b>
+            <input type="range" id="thrSlider" min="-60" max="-12" step="0.5" value="-38">
+          </label>
+        </div>
+        <div class="chip-row" id="bandPresets" role="group" aria-label="감지 대역 프리셋">
+          <button class="chip band-preset active" type="button" data-lo="150" data-hi="6000">균형 150–6000 Hz</button>
+          <button class="chip band-preset" type="button" data-lo="400" data-hi="6000">400–6000 Hz</button>
+          <button class="chip band-preset" type="button" data-lo="1200" data-hi="6000">줄 파열음 1200–6000 Hz</button>
+        </div>
+        <div class="adv-row">
+          <label>하한(Hz)<input type="number" id="bandLo" min="80" max="8000" step="50" value="150" inputmode="numeric"></label>
           <label>상한(Hz)<input type="number" id="bandHi" min="1000" max="14000" step="100" value="6000" inputmode="numeric"></label>
           <button id="bandApply" class="ghost-btn" type="button">적용</button>
         </div>
@@ -621,13 +661,22 @@ input[type="range"]{
     <section id="tab-camera" class="tab-panel card" role="tabpanel" aria-label="실시간 카메라">
       <div class="panel-head">
         <h2>📷 실시간 카메라로 세기</h2>
-        <p class="panel-desc">측정 영역(ROI) 안의 수직 움직임을 적분한 위치 파형에서 왕복(상승→하강) 피크를 셉니다. 배경이 고정된 곳에서 사람 전체를 담아 주세요.</p>
+        <p class="panel-desc">기본은 <b>움직임 에너지(자동·추천)</b> 감지입니다. 최근 5초 기준으로 민감도를 스스로 맞춰 원거리·구보·저조도에서도 잘 잡아요. 배경이 고정된 곳에서 사람 전체나 발밑을 측정 영역으로 잡아 주세요.</p>
       </div>
       <div class="ctrl-row">
         <button id="camBtn" class="accent-btn" type="button">📷 카메라 켜기</button>
         <button id="camFlipBtn" class="ghost-btn" type="button" disabled>🔄 전/후면</button>
         <span class="status-chip" id="camStatus" data-state="off">카메라 꺼짐</span>
         <span class="status-chip mono" id="camFps">FPS —</span>
+      </div>
+      <div class="ctrl-row">
+        <label class="mini-field">감지 방식
+          <select id="camMode">
+            <option value="energy" selected>움직임 에너지 (자동 · 추천)</option>
+            <option value="vertical">수직 이동 (정밀)</option>
+          </select>
+        </label>
+        <span class="hint">구보·스피드처럼 빠른 뛰기는 <b>에너지 자동</b>이 안정적이에요.</span>
       </div>
 
       <div class="video-wrap" id="camWrap">
@@ -648,20 +697,20 @@ input[type="range"]{
 
       <div class="slider-grid two">
         <label class="slider-row">
-          <span>민감도 <b id="camSensVal">6 · 기준 진폭 ±6.7%</b></span>
+          <span>민감도 <b id="camSensVal">6 · 감도 30%</b></span>
           <input type="range" id="camSens" min="1" max="10" step="1" value="6">
           <span class="slider-scale"><span>둔감</span><span>민감</span></span>
         </label>
         <label class="slider-row">
           <span>최소 간격 (쿨다운) <b id="camCoolVal">220 ms</b></span>
           <input type="range" id="camCool" min="40" max="400" step="5" value="220">
-          <span class="slider-scale"><span>빠른 뛰기 허용</span><span>느린 뛰기</span></span>
+          <span class="slider-scale"><span>빠른 뛰기 허용 (구보 85~110)</span><span>느린 뛰기</span></span>
         </label>
       </div>
       <div class="chip-row" id="camCoolPresets" role="group" aria-label="카메라 쿨다운 프리셋">
-        <button class="chip cool-preset active" data-ms="220" type="button">일반 220ms</button>
+        <button class="chip cool-preset active" data-ms="220" type="button">일반 220ms (오른발·단일)</button>
         <button class="chip cool-preset" data-ms="110" type="button">구보·고속 110ms</button>
-        <button class="chip cool-preset" data-ms="85" type="button">초고속 85ms</button>
+        <button class="chip cool-preset" data-ms="85" type="button">초고속 85ms (양발)</button>
       </div>
 
       <label class="switch-row">
@@ -674,9 +723,9 @@ input[type="range"]{
       <p class="hint" id="hybridInfo">하이브리드를 켜면 측정 시작 시 소리(마이크)도 함께 켜집니다.</p>
 
       <div class="graph-wrap">
-        <canvas id="camGraph" class="graph" height="170" aria-label="실시간 모션 파형과 기준선"></canvas>
+        <canvas id="camGraph" class="graph" height="170" aria-label="실시간 모션 신호와 감지 기준선"></canvas>
         <div class="graph-legend">
-          <span class="lg-wave">━ 위치 파형 (ROI 높이 비율)</span><span class="lg-thr">┅ 기준 진폭 ±P</span><span class="lg-peak">● 감지 피크</span>
+          <span class="lg-wave">━ 감지 신호 (정규화 0~1)</span><span class="lg-thr">┅ 감지 기준</span><span class="lg-peak">● 감지 피크</span>
           <span class="graph-live" id="camPeakInfo">감지 0회 · 대기</span>
         </div>
       </div>
@@ -686,7 +735,7 @@ input[type="range"]{
     <section id="tab-video" class="tab-panel card" role="tabpanel" aria-label="영상 파일 분석">
       <div class="panel-head">
         <h2>📹 영상 파일 분석</h2>
-        <p class="panel-desc">MP4 · MOV · WebM 파일을 프레임 단위로 분석합니다. 60fps·슬로모션 촬영본도 OK! 파일은 기기 밖으로 나가지 않습니다.</p>
+        <p class="panel-desc">MP4 · MOV · WebM 파일을 프레임 단위로 분석합니다. 60fps·슬로모션 촬영본도 OK! 기본은 <b>영상 모션(자동)</b> — 민감도·쿨다운·분석 소스를 바꾸면 다시 스캔하지 않고 즉시 다시 계산해요. 파일은 기기 밖으로 나가지 않습니다.</p>
       </div>
       <div class="file-row">
         <input type="file" id="vidFile" accept="video/*" aria-label="분석할 영상 파일 선택">
@@ -711,10 +760,11 @@ input[type="range"]{
       <div class="graph-wrap">
         <canvas id="vidTimeline" class="graph timeline" height="176" aria-label="영상 분석 타임라인 그래프"></canvas>
         <div class="graph-legend">
-          <span class="lg-wave">━ 모션 위치 파형</span><span class="lg-audio">━ 오디오 음압</span><span class="lg-peak">● 피크 (세어지는 지점)</span><span style="color:var(--text)">│ 재생 위치</span>
+          <span class="lg-wave">━ 감지 신호 (정규화 / 수직 이동)</span><span class="lg-audio">━ 오디오 음압</span><span class="lg-peak">● 피크 (세어지는 지점)</span><span style="color:var(--text)">│ 재생 위치</span>
           <span class="graph-live" id="vidCountInfo">피크 0개</span>
         </div>
       </div>
+      <p class="hint guide-line" id="vidGuide" hidden></p>
 
       <div class="ctrl-row">
         <label class="mini-field">슬로모 배속
@@ -727,9 +777,10 @@ input[type="range"]{
         </label>
         <label class="mini-field">분석 소스
           <select id="vidSource">
-            <option value="motion">영상 모션</option>
-            <option value="hybrid">모션 + 오디오 일치 (하이브리드)</option>
+            <option value="motion" selected>영상 모션 (자동 · 추천)</option>
+            <option value="vertical">수직 이동 (정밀)</option>
             <option value="audio">오디오 트랙</option>
+            <option value="hybrid">모션 + 오디오 일치 (하이브리드)</option>
           </select>
         </label>
       </div>
@@ -742,15 +793,20 @@ input[type="range"]{
 
       <div class="slider-grid two">
         <label class="slider-row">
-          <span>민감도 <b id="vidSensVal">6 · 기준 진폭 ±6.7%</b></span>
+          <span>민감도 <b id="vidSensVal">6 · 감도 30%</b></span>
           <input type="range" id="vidSens" min="1" max="10" step="1" value="6">
-          <span class="slider-scale"><span>둔감</span><span>민감</span></span>
+          <span class="slider-scale"><span>둔감</span><span>민감 (안 잡히면 올리세요)</span></span>
         </label>
         <label class="slider-row">
           <span>최소 간격 (쿨다운) <b id="vidCoolVal">220 ms</b></span>
           <input type="range" id="vidCool" min="40" max="400" step="5" value="220">
-          <span class="slider-scale"><span>빠른 뛰기 허용</span><span>느린 뛰기</span></span>
+          <span class="slider-scale"><span>빠른 뛰기 허용 (구보 85~110)</span><span>느린 뛰기</span></span>
         </label>
+      </div>
+      <div class="chip-row" id="vidCoolPresets" role="group" aria-label="영상 쿨다운 프리셋">
+        <button class="chip cool-preset active" data-ms="220" type="button">일반 220ms (오른발·단일)</button>
+        <button class="chip cool-preset" data-ms="110" type="button">구보·고속 110ms</button>
+        <button class="chip cool-preset" data-ms="85" type="button">초고속 85ms (양발)</button>
       </div>
 
       <div class="start-row">
@@ -768,7 +824,7 @@ input[type="range"]{
         <button id="vidDelPeakBtn" class="ghost-btn danger" type="button" disabled>선택 피크 삭제</button>
         <button id="vidClearBtn" class="ghost-btn" type="button" disabled>결과 지우기</button>
       </div>
-      <p class="hint" id="vidPeakInfo">타임라인을 누르면 그 시점으로 영상이 이동합니다. 빨간 점을 누르면 피크가 선택되고, <b>선택 피크 삭제</b>로 잘못 잡힌 피크를 지울 수 있어요.</p>
+      <p class="hint" id="vidPeakInfo">타임라인을 누르면 그 시점으로 영상이 이동합니다. 빨간 점을 누르면 피크가 선택되고, <b>선택 피크 삭제</b>로 잘못 잡힌 피크를 지울 수 있어요. (민감도·쿨다운·소스를 바꾸면 자동으로 다시 계산됩니다 — 수동 보정은 초기화돼요)</p>
     </section>
 
     <!-- ---------- 🎵 음악 ---------- -->
@@ -893,10 +949,10 @@ input[type="range"]{
       <button class="icon-btn modal-close" data-close="helpModal" type="button" aria-label="닫기">✕</button>
     </div>
     <ol class="help-list">
-      <li><b>🎙️ 소리 모드</b> — 마이크를 켜고 <b>주변 소음 측정(3초)</b>으로 임계값을 맞춘 뒤 <b>측정 시작</b>. 줄이 바닥에 닿는 "딱!" 소리의 고역(1.2–6 kHz) 파열음을 셉니다. 빠른 뛰기는 쿨다운을 <b>구보·고속 110ms</b> 또는 <b>초고속 85ms</b>로.</li>
-      <li><b>📷 카메라 모드</b> — 카메라를 켜고 <b>측정 영역</b>을 사람에 맞게 배치(발밑/상체/전체 또는 직접 드래그). 수직 움직임의 왕복(올라갔다 내려옴)을 셉니다. 시끄러운 체육관에서는 <b>하이브리드</b>를 켜면 소리와 카메라가 ±90ms 안에 함께 잡힐 때만 셉니다.</li>
-      <li><b>📹 영상 분석</b> — 촬영한 영상을 고르고 <b>자동 분석 시작</b>. 슬로모션 촬영본은 배속(2x/4x/8x)을 고르면 실제 시간으로 환산합니다. 분석 후 타임라인의 빨간 점을 눌러 잘못 잡힌 피크를 지우거나 <b>＋1 수동 추가</b>로 보정하세요.</li>
-      <li><b>종목·배수</b> — 스피드 30초 / 스피드 3분 / 지구력 3분은 3·2·1 카운트다운 뒤 타이머가 돌고, 시간이 끝나면 종료 버저와 함께 자동 저장됩니다. 대회 스피드 계수는 오른발 기준 <b>×1</b>, 양발·이중뛰기 환산은 <b>×2</b>.</li>
+      <li><b>🎙️ 소리 모드</b> — 마이크를 켜면 <b>자동 임계(적응형)</b>로 최근 4초 소리 범위에 맞춰 기준을 스스로 정합니다(기본 150–6000 Hz, 민감도 6). 화면의 <b>현재 음량 / 감지 기준</b>을 보며 민감도를 조절하세요. 고정 임계값은 고급에서 자동 임계를 끄거나 <b>주변 소음 측정(3초)</b>으로 맞춥니다. 빠른 구보·스피드(양발 약 6개/초)는 쿨다운 <b>구보·고속 110ms</b> 또는 <b>초고속 85ms</b>, 오른발 기준(×1)·양발 환산(×2)은 배수 버튼으로 고르세요.</li>
+      <li><b>📷 카메라 모드</b> — 카메라를 켜고 <b>측정 영역</b>을 사람에 맞게 배치(발밑/상체/전체 또는 직접 드래그). 기본 <b>움직임 에너지(자동)</b>는 최근 5초 기준으로 민감도를 스스로 맞춰 원거리·구보·저조도에서도 안정적입니다. 시끄러운 체육관에서는 <b>하이브리드</b>를 켜면 소리와 카메라가 ±90ms 안에 함께 잡힐 때만 셉니다.</li>
+      <li><b>📹 영상 분석</b> — 촬영한 영상을 고르고 <b>자동 분석 시작</b>. 기본은 <b>영상 모션(자동)</b>이며, 민감도·쿨다운·분석 소스(수직 이동 / 오디오 / 하이브리드)를 바꾸면 <b>다시 스캔하지 않고 즉시</b> 피크가 다시 계산됩니다. 구보 영상은 기본 220ms(오른발 기준 → 양발은 ×2) 또는 <b>초고속 85ms</b>(양발 한 번에)를 사용해 보세요. 슬로모션 촬영본은 배속(2x/4x/8x)을 고르면 실제 시간으로 환산합니다. 분석 후 타임라인의 빨간 점을 눌러 잘못 잡힌 피크를 지우거나 <b>＋1 수동 추가</b>로 보정하세요.</li>
+      <li><b>종목·배수</b> — 스피드 30초 / 스피드 3분 / 지구력 3분은 3·2·1 카운트다운 뒤 타이머가 돌고, 시간이 끝나면 종료 버저와 함께 자동 저장됩니다. 스피드 구보는 오른발 기준 <b>×1</b>, 양발(각 발) 기준은 <b>×2</b>로 환산해요.</li>
       <li><b>🎵 음악</b> — 음악 파일을 추가해 두면 <b>계수 시작과 함께 자동 재생</b>할 수 있어요. 배속(0.75~1.5x)과 시작 오프셋으로 BPM 연습에 맞춰 보세요. 소리 모드에서는 이어폰을 권장합니다.</li>
       <li><b>🔒 개인정보</b> — 마이크·카메라·영상·음악은 모두 이 기기(브라우저) 안에서만 처리되고 서버로 전송되지 않습니다. 인터넷 없이도 동작하며, 홈 화면에 설치(PWA)할 수 있어요.</li>
     </ol>
@@ -908,9 +964,16 @@ input[type="range"]{
 <script>
 /* =====================================================================
  * 줄넘기 자동 계수기 — 알고리즘 코어 (외부 의존 0, 순수 JS)
- *  - AudioPeakDetector : 대역 필터(기본 1.2–6 kHz) + 엔벨로프 추종 + 임계/쿨다운 피크 검출
- *  - noiseStats / calibrateNoise : 주변 소음 플로어 측정 → 권장 임계값
- *  - MotionTracker / PeakStream : ROI 프레임의 수직 흐름(그라디언트 광류) 적분 → 위치 파형 → 왕복 피크(상승→하강)
+ *  - AudioPeakDetector : 대역 필터(기본 150–6 kHz) + 엔벨로프 추종 + 임계/쿨다운 피크 검출
+ *                        · 적응형 임계(adaptive): 최근 4초 블록 dB의 p10~p95 상대 기준 (기본 ON)
+ *  - audioEnvelopeFromSamples / detectAudioEnvelopePeaks : 오프라인 영상 오디오용 엔벨로프·피크
+ *  - noiseStats / calibrateNoise : 주변 소음 플로어 측정 → 권장 임계값 (고정 임계 모드 호환)
+ *  - MotionTracker : ROI 프레임의 움직임 에너지(energy)·수직 흐름(flow, 그라디언트)·
+ *                    수직 엣지 변화(verticalEnergy)·블록매칭 적분 위치(pos)를 모두 계산
+ *  - percentile / slidingStats / detectAdaptivePeaks : 신호의 로컬 기준선(p10)·범위(p95-p10)
+ *                    기준 상대 prominence 적응형 피크 검출 (오프라인·스트리밍 공용)
+ *  - computeMotionActivity / detectMotionPeaks : 움직임 활성 게이트 + 자동(에너지)/수직(흐름) 피크
+ *  - LiveMotionDetector : 실시간 카메라용 적응형 피크 검출기 (최근 5초 기준)
  *  - HybridMatcher / matchHybrid : 소리·카메라 피크 근접(±창) 일치 필터
  * ===================================================================== */
 (function (root) {
@@ -922,6 +985,26 @@ input[type="range"]{
   function dbToAmp(db) { return Math.pow(10, db / 20); }
   function ampToDb(a) { return 20 * Math.log10((a > 0 ? a : 0) + 1e-9); }
   function roundTo(v, step) { return Math.round(v / step) * step; }
+
+  /** 배열(정렬 무관)에서 백분위 p(0~100) — 내부에서 복사·정렬하므로 원본 유지 */
+  function percentile(arr, p) {
+    const n = arr.length;
+    if (!n) return 0;
+    const a = Array.prototype.slice.call(arr).sort(function (x, y) { return x - y; });
+    if (n === 1) return a[0];
+    const idx = (n - 1) * clamp(p, 0, 100) / 100;
+    const i0 = Math.floor(idx), i1 = Math.min(n - 1, i0 + 1), f = idx - i0;
+    return a[i0] * (1 - f) + a[i1] * f;
+  }
+  /** 정렬된 배열에서 백분위 (원본 그대로) */
+  function percentileSorted(a, p) {
+    const n = a.length;
+    if (!n) return 0;
+    if (n === 1) return a[0];
+    const idx = (n - 1) * clamp(p, 0, 100) / 100;
+    const i0 = Math.floor(idx), i1 = Math.min(n - 1, i0 + 1), f = idx - i0;
+    return a[i0] * (1 - f) + a[i1] * f;
+  }
 
   // ------------------------------------------------------------ RBJ biquad
   class Biquad {
@@ -951,11 +1034,20 @@ input[type="range"]{
     }
   }
 
+  // ------------------------------------------------------------ audio sensitivity mapping
+  // 민감도 1(둔감) ~ 10(민감): 적응형 임계 = lo(p10) + factor * (p95 - p10)  [dB]
+  function audioFactorFromSens(sens) {
+    return clamp(1.35 * Math.pow(10, -0.075 * (clamp(sens, 1, 10) - 1)), 0.15, 0.95);
+  }
+  const AUDIO_MIN_SPAN_DB = 4.0;   // 로컬 p95-p10 이 이보다 작으면 "소리 없음/정지" → 감지 안 함
+  const AUDIO_FLOOR_WIN_MS = 4000;
+  const AUDIO_WARMUP_MS = 600;
+
   // ------------------------------------------------------------ audio peak detector
   class AudioPeakDetector {
     constructor(opts) {
       const o = opts || {};
-      this.loHz = o.loHz != null ? o.loHz : 1200;
+      this.loHz = o.loHz != null ? o.loHz : 150;
       this.hiHz = o.hiHz != null ? o.hiHz : 6000;
       this.thresholdDb = o.thresholdDb != null ? o.thresholdDb : -38;
       this.cooldownMs = o.cooldownMs != null ? o.cooldownMs : 220;
@@ -963,6 +1055,12 @@ input[type="range"]{
       this.releaseMs = o.releaseMs != null ? o.releaseMs : 18;
       this.rearmRatio = o.rearmRatio != null ? o.rearmRatio : 0.5;
       this.maxHoldMs = o.maxHoldMs != null ? o.maxHoldMs : 600;
+      // adaptive 기본값: thresholdDb 를 명시한 하위 호환 호출은 고정 모드, 아니면 적응형
+      this.adaptive = o.adaptive != null ? !!o.adaptive : (o.thresholdDb == null);
+      this.sens = o.sens != null ? o.sens : 6;
+      this.minSpanDb = o.minSpanDb != null ? o.minSpanDb : AUDIO_MIN_SPAN_DB;
+      this.floorWindowMs = o.floorWindowMs != null ? o.floorWindowMs : AUDIO_FLOOR_WIN_MS;
+      this.warmupMs = o.warmupMs != null ? o.warmupMs : AUDIO_WARMUP_MS;
       this.sr = 0;
       this.reset();
     }
@@ -974,6 +1072,10 @@ input[type="range"]{
       if (o.cooldownMs != null) this.cooldownMs = o.cooldownMs;
       if (o.attackMs != null) this.attackMs = o.attackMs;
       if (o.releaseMs != null) this.releaseMs = o.releaseMs;
+      if (o.adaptive != null) this.adaptive = !!o.adaptive;
+      if (o.sens != null) this.sens = o.sens;
+      if (o.minSpanDb != null) this.minSpanDb = o.minSpanDb;
+      if (o.floorWindowMs != null) this.floorWindowMs = o.floorWindowMs;
       if (this.sr) this._setSr(this.sr);
     }
     reset() {
@@ -981,6 +1083,10 @@ input[type="range"]{
       this.env = 0; this.state = 0; // 0 = armed, 1 = above threshold (tracking peak), 2 = sustained (locked)
       this.peakAmp = 0; this.peakT = 0; this.highSince = 0;
       this.timeSec = 0; this.lastCountT = -1e9;
+      this.blockHist = [];       // {t, db} 최근 블록(청크) 최대 엔벨로프 dB
+      this.curThrDb = null;      // 적응형 현재 감지 기준 dB (null = 대기/비활성)
+      this.lastBlockDb = null;   // 마지막 청크 최대 dB
+      this._nextRecalc = 0;
       if (this.sr) this._setSr(this.sr);
     }
     _setSr(sr) {
@@ -990,16 +1096,37 @@ input[type="range"]{
       this.atkCoef = 1 - Math.exp(-1 / (sr * this.attackMs / 1000));
       this.relCoef = 1 - Math.exp(-1 / (sr * this.releaseMs / 1000));
     }
+    _recalcAdaptive() {
+      this._nextRecalc = this.timeSec + 0.25;
+      const now = this.timeSec;
+      const win = this.floorWindowMs / 1000;
+      const hist = this.blockHist;
+      // 오래된 블록 정리
+      let cut = 0;
+      while (cut < hist.length && now - hist[cut].t > win) cut++;
+      if (cut > 0) hist.splice(0, cut);
+      // 워밍업: 충분한 시간(~0.6초) 쌓이기 전에는 비활성
+      if (!hist.length || now < this.warmupMs / 1000) { this.curThrDb = null; return; }
+      const dbs = hist.map(function (b) { return b.db; }).sort(function (a, b) { return a - b; });
+      const lo = percentileSorted(dbs, 10), hi = percentileSorted(dbs, 95);
+      if (hi - lo < this.minSpanDb) { this.curThrDb = null; return; }
+      this.curThrDb = lo + audioFactorFromSens(this.sens) * (hi - lo);
+    }
     /**
      * @param {Float32Array} chunk  mono samples
      * @param {number} sr  sample rate
-     * @returns {{events:Array<{tSec:number,peakDb:number,holdMs:number}>, maxEnvDb:number, blockStartSec:number, blockEndSec:number, durMs:number}}
+     * @returns {{events:Array<{tSec:number,peakDb:number,holdMs:number}>, maxEnvDb:number, blockStartSec:number, blockEndSec:number, durMs:number, thrDb:(number|null), adaptiveActive:boolean}}
      */
     processChunk(chunk, sr) {
       if (sr && sr !== this.sr) this._setSr(sr);
       const n = chunk.length;
       const t0 = this.timeSec;
-      const thr = dbToAmp(this.thresholdDb);
+      let thrDb, adaptiveActive;
+      if (this.adaptive) {
+        if (this.timeSec >= this._nextRecalc) this._recalcAdaptive();
+        thrDb = this.curThrDb; adaptiveActive = (thrDb != null);
+      } else { thrDb = this.thresholdDb; adaptiveActive = true; }
+      const thr = adaptiveActive ? dbToAmp(thrDb) : Infinity;
       const relThr = thr * this.rearmRatio;
       const atk = this.atkCoef, rel = this.relCoef;
       const cdSec = this.cooldownMs / 1000, maxHold = this.maxHoldMs / 1000;
@@ -1012,6 +1139,7 @@ input[type="range"]{
         const a = y < 0 ? -y : y;
         env += (a - env) * (a > env ? atk : rel);
         if (env > maxEnv) maxEnv = env;
+        if (!adaptiveActive) continue;
         const t = t0 + i / sr;
         if (this.state === 0) {
           if (env > thr) { this.state = 1; this.peakAmp = env; this.peakT = t; this.highSince = t; }
@@ -1030,10 +1158,130 @@ input[type="range"]{
           if (env < relThr) this.state = 0;
         }
       }
+      if (!adaptiveActive) { this.state = 0; this.peakAmp = 0; }
       this.env = env;
       this.timeSec = t0 + n / sr;
-      return { events, maxEnvDb: ampToDb(maxEnv), blockStartSec: t0, blockEndSec: this.timeSec, durMs: (n / sr) * 1000 };
+      const blockDb = ampToDb(maxEnv);
+      this.lastBlockDb = blockDb;
+      this.blockHist.push({ t: this.timeSec, db: blockDb });
+      // 미리 오래된 블록 정리 (메모리)
+      const win = this.floorWindowMs / 1000;
+      while (this.blockHist.length && this.timeSec - this.blockHist[0].t > win * 1.5) this.blockHist.shift();
+      return {
+        events, maxEnvDb: blockDb, blockStartSec: t0, blockEndSec: this.timeSec, durMs: (n / sr) * 1000,
+        thrDb: this.adaptive ? this.curThrDb : this.thresholdDb, adaptiveActive: adaptiveActive
+      };
     }
+  }
+
+  // ------------------------------------------------------------ offline audio envelope (영상 파일용)
+  /** 디코딩된 mono 샘플 → 대역 필터 + 엔벨로프(어택 1ms/릴리즈 18ms) → 1ms 해상도 dB 커브 */
+  function audioEnvelopeFromSamples(samples, sr, opts) {
+    const o = opts || {};
+    const loHz = o.loHz != null ? o.loHz : 150, hiHz = o.hiHz != null ? o.hiHz : 6000;
+    const attackMs = o.attackMs != null ? o.attackMs : 1.0, releaseMs = o.releaseMs != null ? o.releaseMs : 18;
+    const hp = new Biquad(), lp = new Biquad();
+    hp.setHighpass(sr, loHz, 0.7071); lp.setLowpass(sr, hiHz, 0.7071);
+    const atk = 1 - Math.exp(-1 / (sr * attackMs / 1000)), rel = 1 - Math.exp(-1 / (sr * releaseMs / 1000));
+    const hop = Math.max(1, Math.round(sr / 1000)); // 1ms
+    const nOut = Math.floor(samples.length / hop);
+    const envDb = new Float32Array(nOut);
+    let env = 0, maxE = 0, k = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const y = lp.process(hp.process(samples[i]));
+      const a = y < 0 ? -y : y;
+      env += (a - env) * (a > env ? atk : rel);
+      if (env > maxE) maxE = env;
+      if ((i + 1) % hop === 0) { envDb[k++] = ampToDb(maxE); maxE = 0; if (k >= nOut) break; }
+    }
+    return { envDb: envDb, dtMs: hop / sr * 1000, blockMs: 1024 / sr * 1000, sr: sr };
+  }
+
+  /** 오프라인: 엔벨로프 dB 커브에서 적응형(로컬 p10~p95 상대) 피크 검출 */
+  function detectAudioEnvelopePeaks(envDb, dtMs, opts) {
+    const o = opts || {};
+    const n = envDb.length;
+    const out = { peaks: [], factor: o.factor != null ? o.factor : audioFactorFromSens(o.sens != null ? o.sens : 6), minSpanDb: o.minSpanDb != null ? o.minSpanDb : AUDIO_MIN_SPAN_DB };
+    if (n < 4) return out;
+    const factor = out.factor;
+    const coolMs = o.cooldownMs != null ? o.cooldownMs : 220;
+    const minSpanDb = out.minSpanDb;
+    const floorWindowMs = o.floorWindowMs != null ? o.floorWindowMs : AUDIO_FLOOR_WIN_MS;
+    const warmupMs = o.warmupMs != null ? o.warmupMs : AUDIO_WARMUP_MS;
+    const reverse = o.rearmRatio != null ? o.rearmRatio : 0.5;
+    const maxHoldMs = o.maxHoldMs != null ? o.maxHoldMs : 600;
+    const centered = o.centered !== false;
+    const blockMs = o.blockMs != null ? o.blockMs : 21.333;
+    // 1) 블록(약 21ms) 최대 dB
+    const b = Math.max(1, Math.round(blockMs / dtMs));
+    const nb = Math.floor(n / b);
+    if (nb < 3) return out;
+    const blk = new Float32Array(nb);
+    for (let i = 0; i < nb; i++) {
+      let m = -120;
+      for (let j = i * b, e = i * b + b; j < e; j++) { if (envDb[j] > m) m = envDb[j]; }
+      blk[i] = m;
+    }
+    // 2) 블록 시계열의 로컬 p10/p95 → 임계 dB (코스 그리드 + 선형 보간)
+    const bdt = blockMs;
+    const stepB = Math.max(1, Math.round(250 / bdt));
+    const hw = Math.max(2, Math.round(floorWindowMs / bdt / 2));
+    const coarseIdx = [], coarseThr = [];
+    for (let k = 0; k < nb; k += stepB) {
+      const tMs = k * bdt;
+      let thr = Infinity;
+      if (tMs >= warmupMs) {
+        let a, z;
+        if (centered) { a = Math.max(0, k - hw); z = Math.min(nb, k + hw + 1); }
+        else { a = Math.max(0, k - 2 * hw + 1); z = k + 1; }
+        if (z - a >= 4) {
+          const seg = Array.prototype.slice.call(blk, a, z).sort(function (x, y) { return x - y; });
+          const lo = percentileSorted(seg, 10), hi = percentileSorted(seg, 95);
+          if (hi - lo >= minSpanDb) thr = lo + factor * (hi - lo);
+        }
+      }
+      coarseIdx.push(k); coarseThr.push(thr);
+    }
+    // 블록별 임계로 보간 → 샘플별 임계
+    const thrBlk = new Float32Array(nb);
+    for (let i = 0; i < nb; i++) {
+      let k0 = 0;
+      while (k0 + 1 < coarseIdx.length && coarseIdx[k0 + 1] <= i) k0++;
+      const k1 = Math.min(coarseIdx.length - 1, k0 + 1);
+      if (k0 === k1 || i <= coarseIdx[0]) thrBlk[i] = coarseThr[k0];
+      else {
+        const f = (i - coarseIdx[k0]) / (coarseIdx[k1] - coarseIdx[k0]);
+        const a = coarseThr[k0], c = coarseThr[k1];
+        thrBlk[i] = (a === Infinity || c === Infinity) ? (a === c ? Infinity : (a === Infinity ? c : a)) : a + (c - a) * f;
+      }
+    }
+    // 3) 상태 머신 (샘플별)
+    let state = 0, peakAmp = 0, peakT = 0, highSince = 0, lastCountT = -1e9;
+    for (let i = 0; i < n; i++) {
+      const t = i * dtMs;
+      const thDb = thrBlk[Math.min(nb - 1, Math.floor(i / b))];
+      if (!isFinite(thDb)) { state = 0; peakAmp = 0; continue; }
+      const thr = dbToAmp(thDb), relThr = thr * reverse;
+      const a = dbToAmp(envDb[i]);
+      if (state === 0) {
+        if (a > thr) { state = 1; peakAmp = a; peakT = t; highSince = t; }
+      } else if (state === 1) {
+        if (a > peakAmp) { peakAmp = a; peakT = t; }
+        else if (a < relThr) {
+          if (peakT - lastCountT >= coolMs) { lastCountT = peakT; out.peaks.push({ tMs: peakT, peakDb: ampToDb(peakAmp), holdMs: t - highSince }); }
+          state = 0; peakAmp = 0;
+        } else if (t - highSince > maxHoldMs) state = 2;
+      } else {
+        if (a < relThr) state = 0;
+      }
+    }
+    // 신호 강도(가이드용): 임계가 유효했던 코스 지점 비율
+    let activeCoarse = 0;
+    for (let k = 0; k < coarseIdx.length; k++) if (isFinite(coarseThr[k])) activeCoarse++;
+    out.activeBlocks = activeCoarse;
+    out.coarseCount = coarseIdx.length;
+    out.blockCount = nb;
+    return out;
   }
 
   // ------------------------------------------------------------ noise stats / calibration
@@ -1054,10 +1302,10 @@ input[type="range"]{
     return { mean, std, p95, recommended: rec };
   }
 
-  /** 오프라인: 샘플 배열에서 엔벨로프 블록 최댓값들을 모아 소음 통계를 계산 */
+  /** 오프라인: 샘플 배열에서 엔벨로프 블록 최댓값들을 모아 소음 통계를 계산 (고정 임계 모드 호환) */
   function calibrateNoise(samples, sr, opts) {
     const o = opts || {};
-    const det = new AudioPeakDetector({ loHz: o.loHz, hiHz: o.hiHz, thresholdDb: 0 });
+    const det = new AudioPeakDetector({ loHz: o.loHz, hiHz: o.hiHz, thresholdDb: 0, adaptive: false });
     const block = o.block || 1024;
     const dbs = [];
     for (let i = 0; i < samples.length; i += block) {
@@ -1131,6 +1379,117 @@ input[type="range"]{
     return out;
   }
 
+  // ------------------------------------------------------------ adaptive peak detection (공용)
+  // 민감도 1(둔감) ~ 10(민감): 정규화 신호(로컬 p10~p90 범위 = 1)에서 prominence = factor
+  function motionPromFracFromSens(sens) {
+    return clamp(0.80 * Math.pow(10, -0.085 * (clamp(sens, 1, 10) - 1)), 0.06, 0.85);
+  }
+
+  /** 신호의 로컬 백분위(lo/hi)를 코스 그리드에서 계산해 선형 보간으로 반환 */
+  function slidingStats(x, dtMs, windowMs, loPct, hiPct, stepMs) {
+    const n = x.length;
+    const lo = new Float32Array(n), hi = new Float32Array(n);
+    if (!n) return { lo, hi };
+    const hw = Math.max(4, Math.round((windowMs || 5000) / dtMs / 2));
+    const step = Math.max(1, Math.round((stepMs || 250) / dtMs));
+    const nc = Math.ceil(n / step);
+    const cIdx = new Int32Array(nc), cLo = new Float64Array(nc), cHi = new Float64Array(nc);
+    for (let k = 0; k < nc; k++) {
+      const i = Math.min(n - 1, k * step);
+      const a = Math.max(0, i - hw), z = Math.min(n, i + hw + 1);
+      const seg = [];
+      for (let j = a; j < z; j++) seg.push(x[j]);
+      seg.sort(function (p, q) { return p - q; });
+      cIdx[k] = i; cLo[k] = percentileSorted(seg, loPct != null ? loPct : 10); cHi[k] = percentileSorted(seg, hiPct != null ? hiPct : 90);
+    }
+    let k0 = 0;
+    for (let i = 0; i < n; i++) {
+      while (k0 + 1 < nc && cIdx[k0 + 1] <= i) k0++;
+      const k1 = Math.min(nc - 1, k0 + 1);
+      if (k0 === k1 || i <= cIdx[0]) { lo[i] = cLo[k0]; hi[i] = cHi[k0]; }
+      else {
+        const f = (i - cIdx[k0]) / (cIdx[k1] - cIdx[k0]);
+        lo[i] = cLo[k0] + (cLo[k1] - cLo[k0]) * f;
+        hi[i] = cHi[k0] + (cHi[k1] - cHi[k0]) * f;
+      }
+    }
+    return { lo, hi };
+  }
+
+  /** 중심 이동평균 (k 샘플, 위상 지연 없음) */
+  function smoothCentered(x, k) {
+    const n = x.length;
+    if (k <= 1 || n < 3) return x;
+    if (k % 2 === 0) k += 1;
+    const h = Math.floor(k / 2);
+    const out = new Float32Array(n);
+    let sum = 0;
+    for (let i = -h; i <= h; i++) sum += x[clamp(i, 0, n - 1)];
+    for (let i = 0; i < n; i++) {
+      out[i] = sum / k;
+      const outIdx = i - h, inIdx = i + h + 1;
+      sum += x[clamp(inIdx, 0, n - 1)] - x[clamp(outIdx, 0, n - 1)];
+    }
+    return out;
+  }
+
+  /**
+   * 적응형 피크 검출 (오프라인·스트리밍 공용 코어 로직)
+   *  - 신호의 로컬 기준선(lo: p10)과 폭(span: hi - lo)을 슬라이딩 창으로 계산
+   *  - normalized = (x - lo) / span, prominence = promFrac(sens) × 1.0  → 상대 기준
+   *  - 로컬 span < minSpan 이면 비활성(=0) → 완전 정지/무음 클립은 0개 유지
+   * @param {ArrayLike<number>} signal
+   * @param {number} dtMs
+   * @param {{sens?:number, promFrac?:number, cooldownMs?:number, windowMs?:number, loPct?:number, hiPct?:number,
+   *          smoothK?:number, reverseRatio?:number, minSpan?:number, active?:ArrayLike<number>, stepMs?:number}} opts
+   */
+  function detectAdaptivePeaks(signal, dtMs, opts) {
+    const o = opts || {};
+    const n = signal.length;
+    const promFrac = o.promFrac != null ? o.promFrac : motionPromFracFromSens(o.sens != null ? o.sens : 6);
+    const cooldownMs = o.cooldownMs != null ? o.cooldownMs : 220;
+    const windowMs = o.windowMs != null ? o.windowMs : 5000;
+    const loPct = o.loPct != null ? o.loPct : 10;
+    const hiPct = o.hiPct != null ? o.hiPct : 90;
+    const smoothK = o.smoothK != null ? o.smoothK : 1;
+    const rev = o.reverseRatio != null ? o.reverseRatio : 0.5;
+    const minSpan = o.minSpan != null ? o.minSpan : 0;
+    const active = o.active || null;
+    const res = { peaks: [], norm: new Float32Array(n), lo: null, hi: null, promFrac: promFrac, activeFrac: 0 };
+    if (n < 5) return res;
+    const xs = smoothCentered(signal, smoothK);
+    const st = slidingStats(xs, dtMs, windowMs, loPct, hiPct, o.stepMs || 250);
+    res.lo = st.lo; res.hi = st.hi;
+    const norm = res.norm;
+    let actCount = 0;
+    for (let i = 0; i < n; i++) {
+      const span = st.hi[i] - st.lo[i];
+      const act = (span >= minSpan) && (!active || active[i]);
+      if (act) { actCount++; norm[i] = (xs[i] - st.lo[i]) / (span + 1e-12); } else norm[i] = 0;
+    }
+    res.activeFrac = actCount / n;
+    // PeakStream(지그재그 히스테리시스) — 인덱스 보존
+    let started = false, mode = 0, base = 0, top = 0, topIdx = 0, lastEmitT = -1e9;
+    for (let i = 0; i < n; i++) {
+      const v = norm[i], t = i * dtMs;
+      if (!started) { started = true; base = v; continue; }
+      if (mode === 0) {
+        if (v < base) base = v;
+        if (v - base >= promFrac) { mode = 1; top = v; topIdx = i; }
+      } else {
+        if (v > top) { top = v; topIdx = i; }
+        else if (top - v >= promFrac * rev) {
+          if (topIdx * dtMs - lastEmitT >= cooldownMs) {
+            lastEmitT = topIdx * dtMs;
+            res.peaks.push({ index: topIdx, tMs: topIdx * dtMs, v: top, raw: signal[topIdx] });
+          }
+          mode = 0; base = v;
+        }
+      }
+    }
+    return res;
+  }
+
   // ------------------------------------------------------------ motion: gray grid from RGBA
   /** RGBA(ImageData) → w×h 그레이 그리드(0..1) + 3×3 박스 블러(노이즈 억제) */
   function gridFromRGBA(rgba, w, h) {
@@ -1152,16 +1511,18 @@ input[type="range"]{
     return out;
   }
 
-  // ------------------------------------------------------------ motion tracker (masked vertical block-matching + integration)
+  // ------------------------------------------------------------ motion tracker
   class MotionTracker {
     constructor(o) {
       o = o || {};
       this.w = o.w || 32; this.h = o.h || 48;
       this.smoothMs = o.smoothMs != null ? o.smoothMs : 45;
       this.leakTauMs = o.leakTauMs != null ? o.leakTauMs : 350;
+      this.flowLeakTauMs = o.flowLeakTauMs != null ? o.flowLeakTauMs : 500;
       this.gain = o.gain != null ? o.gain : 1.0;
       this.maskThresh = o.maskThresh != null ? o.maskThresh : 0.03;
       this.maxShiftFrac = o.maxShiftFrac != null ? o.maxShiftFrac : 0.12;
+      this.maxFlow = o.maxFlow != null ? o.maxFlow : 4; // rows/frame 상한
       this.stream = new PeakStream(o.peak || {});
       this._alloc();
       this.reset();
@@ -1175,21 +1536,25 @@ input[type="range"]{
     reset() {
       this.prev = null; this.pos = 0; this.sig = 0; this.lastT = 0; this.started = false;
       this.stream.reset();
-      this.lastDy = 0; this.lastEnergy = 0;
+      this.lastDy = 0; this.lastEnergy = 0; this.lastFlow = 0; this.lastVEnergy = 0;
+      this.flowPos = 0; this.flowSig = 0;
     }
     /**
-     * 프레임 간 '수직 이동량'을 마스킹 블록매칭(움직인 픽셀만 비교)으로 추정 → 적분해 위치 파형을 만든다.
-     * 고정 배경은 마스크에서 빠지므로 사람의 위·아래 이동만 따라간다.
+     * 프레임 간
+     *  - energy        : ROI 프레임 차 평균 (mean abs diff, 0..1)
+     *  - verticalEnergy: 수직 엣지(상하 그라디언트) 변화 평균 (0..1)
+     *  - flow          : 그라디언트 기반 수직 변위(서브픽셀) 추정, rows/frame (+ = 아래로 이동)
+     *  - dy/pos/sig    : 기존 마스킹 블록매칭 수직 이동량 + 적분 위치 파형 (스트림 이벤트용)
+     *  - flowPos       : flow 적분 위치(ROI 높이 비율)
      * @param {Float32Array} grid  length w*h (gridFromRGBA)
      * @param {number} tMs
-     * @returns {{signal:number, pos:number, dy:number, energy:number, events:Array}}
      */
     push(grid, w, h, tMs) {
       w = w || this.w; h = h || this.h;
       if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.prev = null; this._alloc(); }
       if (!this.prev) {
         this.prev = new Float32Array(grid); this.lastT = tMs; this.started = true;
-        return { signal: this.sig, pos: this.pos, dy: 0, energy: 0, events: [] };
+        return { signal: this.sig, pos: this.pos, dy: 0, energy: 0, verticalEnergy: 0, flow: 0, flowPos: this.flowPos, flowSig: this.flowSig, events: [] };
       }
       const dtMs = Math.max(1, tMs - this.lastT);
       this.lastT = tMs;
@@ -1202,6 +1567,24 @@ input[type="range"]{
         if (ad > thr) maskIdx[n++] = i;
       }
       const energy = absdiff / N;
+      // --- 그라디언트 기반 수직 흐름(서브픽셀) + 수직 엣지 변화 ---
+      let num = 0, den = 0, vgeSum = 0, vgeCnt = 0;
+      for (let y = 1; y < h - 1; y++) {
+        const r = y * w, ru = (y - 1) * w, rd = (y + 1) * w;
+        for (let x = 0; x < w; x++) {
+          const gy = (cur[rd + x] - cur[ru + x]) * 0.5;
+          const gyp = (prev[rd + x] - prev[ru + x]) * 0.5;
+          const ga = 0.5 * (gy + gyp);
+          const d = cur[r + x] - prev[r + x];
+          num += d * ga; den += ga * ga;
+          const dg = gy - gyp; vgeSum += dg < 0 ? -dg : dg; vgeCnt++;
+        }
+      }
+      let flow = 0;
+      if (den > 1e-6) flow = -num / (den + 1e-4);
+      flow = clamp(flow, -this.maxFlow, this.maxFlow);
+      const verticalEnergy = vgeCnt ? vgeSum / vgeCnt : 0;
+      // --- 기존 블록매칭 수직 이동량 ---
       let dy = 0;
       if (n >= 8) {
         const minCount = n * 0.5;
@@ -1224,8 +1607,8 @@ input[type="range"]{
           let s = bk - maxS;
           if (bk > 0 && bk < 2 * maxS) {
             const a = errs[bk - 1], b = errs[bk], c = errs[bk + 1];
-            const den = a - 2 * b + c;
-            if (den > 1e-9 && a < 1e8 && c < 1e8) s += 0.5 * (a - c) / den;
+            const den2 = a - 2 * b + c;
+            if (den2 > 1e-9 && a < 1e8 && c < 1e8) s += 0.5 * (a - c) / den2;
           }
           dy = s / h; // + = 아래로 이동 (ROI 높이 비율 / frame)
         }
@@ -1234,10 +1617,169 @@ input[type="range"]{
       this.pos = this.pos * leak + dy * this.gain;
       const a = 1 - Math.exp(-dtMs / this.smoothMs);
       this.sig += a * (this.pos - this.sig);
-      this.lastDy = dy; this.lastEnergy = energy;
+      const fLeak = Math.exp(-dtMs / this.flowLeakTauMs);
+      this.flowPos = this.flowPos * fLeak + (flow / h) * this.gain;
+      this.flowSig += a * (this.flowPos - this.flowSig);
+      this.lastDy = dy; this.lastEnergy = energy; this.lastFlow = flow; this.lastVEnergy = verticalEnergy;
       this.prev.set(cur);
       const events = this.stream.push(this.sig, tMs);
-      return { signal: this.sig, pos: this.pos, dy: dy, energy: energy, events: events };
+      return { signal: this.sig, pos: this.pos, dy: dy, energy: energy, verticalEnergy: verticalEnergy, flow: flow, flowPos: this.flowPos, flowSig: this.flowSig, events: events };
+    }
+  }
+
+  // ------------------------------------------------------------ motion activity gate + offline detection
+  // 움직임 활성 게이트: frame-diff 노이즈만 있는 정지 구간/무음 클립에서 오탐 방지
+  //  - flow span(행/프레임) 또는 energy span(0..1)이 충분하고, 흐름의 시간 상관(lag-1)이 있으면 활성
+  const MOTION_GATE = { fHi: 0.06, fLo: 0.018, eLo: 0.001, lagMin: 0.15, windowMs: 5000, lagWindowMs: 800 };
+
+  /** flow의 창별 lag-1 자기상관 (prefix sums, O(n)) */
+  function lag1Series(flow, dtMs, winMs) {
+    const n = flow.length;
+    const out = new Float32Array(n);
+    if (n < 5) return out;
+    const P1 = new Float64Array(n + 1), P2 = new Float64Array(n + 1), P12 = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const x = flow[i];
+      P1[i + 1] = P1[i] + x; P2[i + 1] = P2[i] + x * x;
+      P12[i + 1] = P12[i] + (i + 1 < n ? x * flow[i + 1] : 0);
+    }
+    const hw = Math.max(3, Math.round((winMs || 800) / dtMs / 2));
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - hw), z = Math.min(n, i + hw + 1);
+      const c = z - a;
+      if (c < 5) continue;
+      const mx = (P1[z] - P1[a]) / c;
+      const vx = (P2[z] - P2[a]) / c - mx * mx;
+      if (vx < 1e-12) continue;
+      const pairs = c - 1;
+      const meanPair = (P12[z - 1] - P12[a]) / pairs;
+      out[i] = clamp((meanPair - mx * mx) / vx, -1, 1);
+    }
+    return out;
+  }
+
+  function computeMotionActivity(energy, flow, dtMs, opts) {
+    const o = opts || {};
+    const g = {
+      fHi: o.fHi != null ? o.fHi : MOTION_GATE.fHi, fLo: o.fLo != null ? o.fLo : MOTION_GATE.fLo,
+      eLo: o.eLo != null ? o.eLo : MOTION_GATE.eLo, lagMin: o.lagMin != null ? o.lagMin : MOTION_GATE.lagMin,
+      windowMs: o.windowMs != null ? o.windowMs : MOTION_GATE.windowMs, lagWindowMs: o.lagWindowMs != null ? o.lagWindowMs : MOTION_GATE.lagWindowMs
+    };
+    const n = energy.length;
+    const active = new Uint8Array(n);
+    if (n < 5) return { active, eSpan: new Float32Array(n), fSpan: new Float32Array(n), lag1: new Float32Array(n) };
+    const stE = slidingStats(energy, dtMs, g.windowMs, 10, 90, 250);
+    const stF = slidingStats(flow, dtMs, g.windowMs, 10, 90, 250);
+    const l1 = lag1Series(flow, dtMs, g.lagWindowMs);
+    const eSpan = new Float32Array(n), fSpan = new Float32Array(n);
+    let cnt = 0;
+    for (let i = 0; i < n; i++) {
+      const es = stE.hi[i] - stE.lo[i], fs = stF.hi[i] - stF.lo[i];
+      eSpan[i] = es; fSpan[i] = fs;
+      if (fs >= g.fHi || (fs >= g.fLo && es >= g.eLo && l1[i] > g.lagMin)) { active[i] = 1; cnt++; }
+    }
+    return { active, eSpan, fSpan, lag1: l1, activeFrac: cnt / n };
+  }
+
+  /**
+   * 오프라인 영상 모션 피크 검출
+   * @param {{times:ArrayLike<number>, energy:ArrayLike<number>, flow:ArrayLike<number>}} frames  times: ms
+   * @param {{mode?:'auto'|'vertical', sens?:number, cooldownMs?:number, promFrac?:number}} opts
+   */
+  function detectMotionPeaks(frames, opts) {
+    const o = opts || {};
+    const n = frames.energy.length;
+    const times = frames.times;
+    const mode = o.mode === 'vertical' ? 'vertical' : 'auto';
+    const sens = o.sens != null ? o.sens : 6;
+    const cooldownMs = o.cooldownMs != null ? o.cooldownMs : 220;
+    // 프레임 간격(중앙값)
+    let dtMs = 33.3;
+    if (n >= 2 && times && times.length === n) {
+      const ds = [];
+      for (let i = 1; i < n; i++) { const d = times[i] - times[i - 1]; if (d > 0.5) ds.push(d); }
+      if (ds.length) { ds.sort(function (a, b) { return a - b; }); dtMs = ds[Math.floor(ds.length / 2)]; }
+    }
+    const actInfo = computeMotionActivity(frames.energy, frames.flow, dtMs, o.gate || {});
+    const signal = mode === 'vertical' ? frames.flow : frames.energy;
+    const det = detectAdaptivePeaks(signal, dtMs, {
+      sens: sens, promFrac: o.promFrac, cooldownMs: cooldownMs, active: actInfo.active,
+      windowMs: o.windowMs != null ? o.windowMs : 5000, hiPct: o.hiPct != null ? o.hiPct : 90
+    });
+    // 프레임 실제 타임스탬프 매핑
+    const peaks = det.peaks.map(function (p) {
+      const idx = clamp(p.index, 0, n - 1);
+      return { index: idx, tMs: (times && times.length === n) ? times[idx] : p.tMs, v: p.v, raw: p.raw };
+    });
+    // 신호 강도: 활성 구간의 로컬 span 중앙값
+    let eMed = 0, fMed = 0;
+    const ae = [], af = [];
+    for (let i = 0; i < n; i++) if (actInfo.active[i]) { ae.push(actInfo.eSpan[i]); af.push(actInfo.fSpan[i]); }
+    if (ae.length) { eMed = percentile(ae, 50); fMed = percentile(af, 50); }
+    let strength = 'weak';
+    if (eMed >= 0.006) strength = 'strong'; else if (eMed >= 0.0018) strength = 'medium';
+    return {
+      peaks: peaks, norm: det.norm, active: actInfo.active, activeFrac: actInfo.activeFrac || 0,
+      promFrac: det.promFrac, dtMs: dtMs, mode: mode, eSpanMedian: eMed, fSpanMedian: fMed, strength: strength
+    };
+  }
+
+  // ------------------------------------------------------------ live adaptive motion detector (실시간 카메라)
+  class LiveMotionDetector {
+    constructor(o) {
+      o = o || {};
+      this.mode = o.mode === 'vertical' ? 'vertical' : 'energy';
+      this.sens = o.sens != null ? o.sens : 6;
+      this.cooldownMs = o.cooldownMs != null ? o.cooldownMs : 220;
+      this.windowMs = o.windowMs != null ? o.windowMs : 5000;
+      this.stream = new PeakStream({ prominence: motionPromFracFromSens(this.sens), cooldownMs: this.cooldownMs, reverseRatio: 0.5 });
+      this.reset();
+    }
+    configure(o) {
+      if (!o) return;
+      if (o.mode != null) this.mode = o.mode === 'vertical' ? 'vertical' : 'energy';
+      if (o.sens != null) this.sens = o.sens;
+      if (o.cooldownMs != null) this.cooldownMs = o.cooldownMs;
+      this.stream.configure({ prominence: motionPromFracFromSens(this.sens), cooldownMs: this.cooldownMs, reverseRatio: 0.5 });
+    }
+    reset() {
+      this.t = []; this.e = []; this.f = [];
+      this.lastStatsT = -1e9; this._active = false;
+      this._eLo = 0; this._eHi = 1; this._fLo = 0; this._fHi = 1; this._eSpan = 1; this._fSpan = 1;
+      this.stream.reset();
+    }
+    push(energy, flow, tMs) {
+      this.t.push(tMs); this.e.push(energy); this.f.push(flow);
+      const cut = tMs - this.windowMs;
+      while (this.t.length > 8 && this.t[0] < cut) { this.t.shift(); this.e.shift(); this.f.shift(); }
+      const m = this.t.length;
+      if (m >= 6 && (tMs - this.lastStatsT >= 250 || m === 6)) {
+        this.lastStatsT = tMs;
+        const se = Array.prototype.slice.call(this.e).sort(function (a, b) { return a - b; });
+        const sf = Array.prototype.slice.call(this.f).sort(function (a, b) { return a - b; });
+        this._eLo = percentileSorted(se, 10); this._eHi = percentileSorted(se, 90); this._eSpan = this._eHi - this._eLo;
+        this._fLo = percentileSorted(sf, 10); this._fHi = percentileSorted(sf, 90); this._fSpan = this._fHi - this._fLo;
+        // lag-1 상관 (최근 ~0.8초)
+        let a = 0;
+        while (a < m - 1 && this.t[a] < tMs - 800) a++;
+        const c = m - a;
+        let lag = 0;
+        if (c >= 5) {
+          let sx = 0, sx2 = 0, sp = 0;
+          for (let i = a; i < m; i++) { const v = this.f[i]; sx += v; sx2 += v * v; if (i + 1 < m) sp += v * this.f[i + 1]; }
+          const mx = sx / c, vx = sx2 / c - mx * mx;
+          if (vx > 1e-12) lag = (sp / (c - 1) - mx * mx) / vx;
+        }
+        this._active = (this._fSpan >= MOTION_GATE.fHi) || (this._fSpan >= MOTION_GATE.fLo && this._eSpan >= MOTION_GATE.eLo && lag > MOTION_GATE.lagMin);
+        if (tMs - this.t[0] < 400) this._active = false;
+      }
+      let norm = 0;
+      if (this._active) {
+        if (this.mode === 'vertical') norm = clamp((flow - this._fLo) / (this._fSpan + 1e-12), 0, 1.6);
+        else norm = clamp((energy - this._eLo) / (this._eSpan + 1e-12), 0, 1.6);
+      }
+      const events = this.stream.push(norm, tMs);
+      return { events: events, norm: norm, active: this._active, promFrac: motionPromFracFromSens(this.sens), span: this.mode === 'vertical' ? this._fSpan : this._eSpan };
     }
   }
 
@@ -1299,21 +1841,35 @@ input[type="range"]{
     }
   }
 
-  // ------------------------------------------------------------ sensitivity mapping (UI ↔ 파라미터)
+  // ------------------------------------------------------------ legacy sensitivity mapping (블록매칭 수직 이동 파형용)
   // 민감도 1(둔감) ~ 10(민감): 임계 진폭 P = 0.24 * 10^(-0.11*(sens-1)) [ROI 높이 비율]
   function motionProminenceFromSens(sens) {
     return clamp(0.24 * Math.pow(10, -0.11 * (clamp(sens, 1, 10) - 1)), 0.015, 0.35);
   }
 
   C.clamp = clamp; C.dbToAmp = dbToAmp; C.ampToDb = ampToDb; C.roundTo = roundTo;
+  C.percentile = percentile; C.percentileSorted = percentileSorted;
   C.Biquad = Biquad;
   C.AudioPeakDetector = AudioPeakDetector;
+  C.audioFactorFromSens = audioFactorFromSens;
+  C.audioEnvelopeFromSamples = audioEnvelopeFromSamples;
+  C.detectAudioEnvelopePeaks = detectAudioEnvelopePeaks;
+  C.AUDIO_MIN_SPAN_DB = AUDIO_MIN_SPAN_DB;
   C.noiseStats = noiseStats;
   C.calibrateNoise = calibrateNoise;
   C.PeakStream = PeakStream;
   C.countPeaks = countPeaks;
+  C.motionPromFracFromSens = motionPromFracFromSens;
+  C.slidingStats = slidingStats;
+  C.smoothCentered = smoothCentered;
+  C.detectAdaptivePeaks = detectAdaptivePeaks;
   C.gridFromRGBA = gridFromRGBA;
   C.MotionTracker = MotionTracker;
+  C.MOTION_GATE = MOTION_GATE;
+  C.lag1Series = lag1Series;
+  C.computeMotionActivity = computeMotionActivity;
+  C.detectMotionPeaks = detectMotionPeaks;
+  C.LiveMotionDetector = LiveMotionDetector;
   C.matchHybrid = matchHybrid;
   C.HybridMatcher = HybridMatcher;
   C.motionProminenceFromSens = motionProminenceFromSens;
@@ -1342,12 +1898,13 @@ input[type="range"]{
       'btnPlus', 'btnMinus', 'btnReset', 'startRow', 'btnStart', 'btnStop', 'memoInput', 'btnSaveRecord',
       'micBtn', 'micStatus', 'calibBtn', 'calibInfo', 'thrSlider', 'thrVal', 'coolSlider', 'coolVal',
       'audioCoolPresets', 'audioGraph', 'audioPeakInfo', 'bandLo', 'bandHi', 'bandApply',
+      'audSens', 'audSensVal', 'audioLevelInfo', 'audLevelText', 'audioModeChip', 'chkAdaptive', 'bandPresets',
       'camBtn', 'camFlipBtn', 'camStatus', 'camFps', 'camWrap', 'camVideo', 'camRoi', 'camRoiHandle', 'camPlaceholder',
-      'roiPresetsCam', 'camSens', 'camSensVal', 'camCool', 'camCoolVal', 'camCoolPresets', 'hybridToggle', 'hybridInfo',
+      'roiPresetsCam', 'camMode', 'camSens', 'camSensVal', 'camCool', 'camCoolVal', 'camCoolPresets', 'hybridToggle', 'hybridInfo',
       'camGraph', 'camPeakInfo',
       'vidFile', 'vidMeta', 'vidWrap', 'vidVideo', 'vidRoi', 'vidRoiHandle', 'vidPlaceholder', 'vidPlayBtn', 'vidTime',
-      'vidFps', 'vidTimeline', 'vidCountInfo', 'vidSlow', 'vidSource', 'roiPresetsVid', 'vidSens', 'vidSensVal',
-      'vidCool', 'vidCoolVal', 'vidAnalyzeBtn', 'vidCancelBtn', 'vidProgressWrap', 'vidProgressBar', 'vidProgressText',
+      'vidFps', 'vidTimeline', 'vidCountInfo', 'vidGuide', 'vidSlow', 'vidSource', 'roiPresetsVid', 'vidSens', 'vidSensVal',
+      'vidCool', 'vidCoolVal', 'vidCoolPresets', 'vidAnalyzeBtn', 'vidCancelBtn', 'vidProgressWrap', 'vidProgressBar', 'vidProgressText',
       'vidResultInfo', 'vidAddBtn', 'vidDelPeakBtn', 'vidClearBtn', 'vidPeakInfo',
       'musicFileInput', 'musicStorage', 'musicList', 'musicEmpty', 'musicName', 'musicStatus',
       'musicPlayBtn', 'musicStopBtn', 'musicMute', 'musicRepeat', 'musicSeek', 'musicCur', 'musicDur',
@@ -1389,9 +1946,9 @@ input[type="range"]{
     durationMs: null,
     lastRecordId: null,
     _cdCalibForMusic: false,
-    audio: { micOn: false, thresholdDb: -38, cooldownMs: 220, loHz: 1200, hiHz: 6000, totalPeaks: 0 },
+    audio: { micOn: false, adaptive: true, sens: 6, thresholdDb: -38, cooldownMs: 220, loHz: 150, hiHz: 6000, totalPeaks: 0, liveLevelDb: null, liveThrDb: null, liveThrActive: false },
     cam: {
-      on: false, facing: 'environment', sens: 6, cooldownMs: 220, hybrid: false, fps: 0, previewPeaks: 0,
+      on: false, facing: 'environment', mode: 'energy', sens: 6, cooldownMs: 220, hybrid: false, fps: 0, previewPeaks: 0,
       roi: Object.assign({}, ROI_PRESETS.full), hybridStats: { matched: 0, audioOnly: 0, cameraOnly: 0 }
     },
     video: {
@@ -1704,7 +2261,7 @@ input[type="range"]{
     hybridMatcher.reset(); S.cam.hybridStats = { matched: 0, audioOnly: 0, cameraOnly: 0 };
     S.audio.totalPeaks = 0; S.cam.previewPeaks = 0;
     audioGraphData.peaks.length = 0; camGraphData.peaks.length = 0;
-    if (S.tab === 'camera') { camTracker.reset(); }
+    if (S.tab === 'camera') { resetCamDetector(); }
     updateCounter(false); updateStats();
     if (S.countdownOn) startCountdown(); else beginRunning();
   }
@@ -1718,7 +2275,7 @@ input[type="range"]{
     el.countdownSub.textContent = '곧 시작합니다';
     // 음악이 이미 재생 중이고 소리 모드라면 카운트다운 3초 동안 소음 바닥을 다시 측정
     const M = window.__jrMusic;
-    if (S.tab === 'audio' && S.audio.micOn && M && M.isPlaying && M.isPlaying()) {
+    if (S.tab === 'audio' && S.audio.micOn && !S.audio.adaptive && M && M.isPlaying && M.isPlaying()) {
       startCalib(3000, true); S._cdCalibForMusic = true;
     } else S._cdCalibForMusic = false;
     refreshHudPhase();
@@ -1733,8 +2290,8 @@ input[type="range"]{
     const M = window.__jrMusic;
     let mres = 'none';
     if (M && M.onCountStart) mres = M.onCountStart();
-    if (S.tab === 'audio' && S.audio.micOn && (mres === 'auto' || mres === 'already') && !S._cdCalibForMusic) {
-      startCalib(900, true); // 음악이 측정 시작과 동시에(또는 이미) 재생 중 → 0.9초 자동 보정 후 카운트
+    if (S.tab === 'audio' && S.audio.micOn && !S.audio.adaptive && (mres === 'auto' || mres === 'already') && !S._cdCalibForMusic) {
+      startCalib(900, true); // 고정 임계 모드에서 음악이 측정 시작과 동시에(또는 이미) 재생 중 → 0.9초 자동 보정 후 카운트
     }
     S._cdCalibForMusic = false;
     refreshHudPhase(); updateHudTime();
@@ -1938,7 +2495,8 @@ input[type="range"]{
 
   function initAudioDetector() {
     audioDet = new CORE.AudioPeakDetector({
-      loHz: S.audio.loHz, hiHz: S.audio.hiHz, thresholdDb: S.audio.thresholdDb, cooldownMs: S.audio.cooldownMs
+      loHz: S.audio.loHz, hiHz: S.audio.hiHz, thresholdDb: S.audio.thresholdDb, cooldownMs: S.audio.cooldownMs,
+      adaptive: S.audio.adaptive, sens: S.audio.sens
     });
   }
   async function createCaptureNode(ctx, onChunk) {
@@ -1992,7 +2550,7 @@ input[type="range"]{
       audioGraphData.points.length = 0; audioGraphData.peaks.length = 0; S.audio.totalPeaks = 0;
       el.micBtn.textContent = '🎙 마이크 끄기';
       el.calibBtn.disabled = false;
-      calibInfo.textContent = '마이크가 켜졌어요. 🔇 주변 소음 측정(3초)으로 임계값을 자동으로 맞춰 보세요.';
+      calibInfo.textContent = '마이크가 켜졌어요. 자동 임계(적응형)로 바로 측정할 수 있어요 — 화면의 현재 음량/감지 기준을 확인해 보세요.';
       refreshHudPhase();
       return true;
     } catch (e) {
@@ -2026,11 +2584,29 @@ input[type="range"]{
     while (g.points.length && g.points[0].t < cut) g.points.shift();
     if (g.peaks.length) { let w = 0; for (let i = 0; i < g.peaks.length; i++) { if (g.peaks[i].t >= cut) g.peaks[w++] = g.peaks[i]; } g.peaks.length = w; }
   }
+  let lastLevelUiT = 0;
+  function updateAudioLevelInfo(nowMs, force) {
+    if (!el.audLevelText) return;
+    if (!force && nowMs - lastLevelUiT < 100) return;
+    lastLevelUiT = nowMs;
+    const lv = S.audio.liveLevelDb, th = (audioDet && audioDet.curThrDb != null) ? audioDet.curThrDb : S.audio.liveThrDb;
+    const act = S.audio.adaptive ? (audioDet ? audioDet.curThrDb != null : false) : true;
+    let txt = '현재 음량 ' + (lv == null ? '—' : fmtDb(lv)) + ' / 감지 기준 ';
+    if (S.audio.adaptive) txt += (act && th != null) ? fmtDb(th) : '대기(소리 부족)';
+    else txt += fmtDb(S.audio.thresholdDb);
+    el.audLevelText.textContent = txt;
+    el.audioModeChip.textContent = S.audio.adaptive ? '자동 임계' : '고정 임계';
+    el.audioModeChip.classList.toggle('off', !S.audio.adaptive);
+  }
   function onAudioChunk(chunk, sr) {
     if (!audioDet) return;
     const res = audioDet.processChunk(chunk, sr);
     const nowMs = performance.now();
     pushGraphPoint(audioGraphData, nowMs, res.maxEnvDb);
+    S.audio.liveLevelDb = res.maxEnvDb;
+    S.audio.liveThrDb = res.thrDb;
+    S.audio.liveThrActive = !!res.adaptiveActive;
+    updateAudioLevelInfo(nowMs);
     if (calib.active) {
       calib.samples.push(res.maxEnvDb);
       if (nowMs >= calib.until) finishCalib();
@@ -2056,8 +2632,10 @@ input[type="range"]{
     if (!calib.active) return;
     calib.active = false; el.calibBtn.disabled = false;
     const st = CORE.noiseStats(calib.samples);
+    const wasAdaptive = S.audio.adaptive;
+    if (wasAdaptive) setAudioAdaptive(false);
     setThresholdDb(st.recommended);
-    calibInfo.textContent = '노이즈 플로어 ' + st.mean.toFixed(1) + ' dB (σ ' + st.std.toFixed(1) + ') → 권장 임계값 ' + st.recommended.toFixed(1) + ' dB 적용' + (calib.auto ? ' · 음악 재생 중 자동 보정' : '');
+    calibInfo.textContent = '노이즈 플로어 ' + st.mean.toFixed(1) + ' dB (σ ' + st.std.toFixed(1) + ') → 권장 임계값 ' + st.recommended.toFixed(1) + ' dB 적용' + (calib.auto ? ' · 음악 재생 중 자동 보정' : '') + (wasAdaptive ? ' · 고정 임계 모드로 전환' : '');
     if (calib.auto) toast('🎵 음악에 맞춰 민감도를 자동 보정했어요 (임계 ' + st.recommended.toFixed(1) + ' dB)', 'ok');
     else toast('주변 소음 측정 완료 — 임계값 ' + st.recommended.toFixed(1) + ' dB', 'ok');
     refreshHudPhase();
@@ -2066,8 +2644,30 @@ input[type="range"]{
     db = clamp(Math.round(Number(db) * 2) / 2, -60, -12);
     S.audio.thresholdDb = db;
     if (audioDet) audioDet.configure({ thresholdDb: db });
-    el.thrSlider.value = String(db);
+    if (el.thrSlider) el.thrSlider.value = String(db);
     el.thrVal.textContent = fmtDb(db);
+    if (!S.audio.adaptive) updateAudioLevelInfo(performance.now(), true);
+  }
+  function setAudioSens(v) {
+    v = clamp(Math.round(Number(v)), 1, 10);
+    S.audio.sens = v;
+    if (audioDet) audioDet.configure({ sens: v });
+    el.audSens.value = String(v);
+    el.audSensVal.textContent = v + ' · 감도 ' + Math.round(CORE.audioFactorFromSens(v) * 100) + '%';
+  }
+  function setAudioAdaptive(on) {
+    S.audio.adaptive = !!on;
+    if (audioDet) audioDet.configure({ adaptive: S.audio.adaptive });
+    if (el.chkAdaptive) el.chkAdaptive.checked = S.audio.adaptive;
+    if (el.audSens) el.audSens.disabled = !S.audio.adaptive;
+    if (el.thrSlider) el.thrSlider.disabled = S.audio.adaptive;
+    updateAudioLevelInfo(performance.now(), true);
+  }
+  function setAudioBand(lo, hi) {
+    S.audio.loHz = lo; S.audio.hiHz = hi;
+    el.bandLo.value = String(lo); el.bandHi.value = String(hi);
+    $$('.band-preset', el.bandPresets).forEach(function (b) { b.classList.toggle('active', Number(b.dataset.lo) === lo && Number(b.dataset.hi) === hi); });
+    if (audioDet) { audioDet.configure({ loHz: lo, hiHz: hi }); audioDet.reset(); }
   }
   function setAudioCooldown(ms) {
     ms = clamp(Math.round(Number(ms)), 40, 400);
@@ -2097,12 +2697,18 @@ input[type="range"]{
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
       ctx.fillText(db + '', padL - 6 * dpr, y);
     }
-    // 임계선
-    const thrY = yOf(S.audio.thresholdDb);
-    ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6 * dpr, 5 * dpr]); ctx.lineWidth = 1.6 * dpr;
-    ctx.beginPath(); ctx.moveTo(padL, thrY); ctx.lineTo(w - padR, thrY); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText('임계 ' + fmtDb(S.audio.thresholdDb), padL + 6 * dpr, Math.max(padT + 13 * dpr, thrY - 4 * dpr));
+    // 감지 기준선 (자동 임계면 현재 계산된 기준, 대기 중이면 표시 안 함)
+    const thrDbNow = S.audio.adaptive ? ((audioDet && audioDet.curThrDb != null) ? audioDet.curThrDb : null) : S.audio.thresholdDb;
+    if (thrDbNow != null) {
+      const thrY = yOf(thrDbNow);
+      ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6 * dpr, 5 * dpr]); ctx.lineWidth = 1.6 * dpr;
+      ctx.beginPath(); ctx.moveTo(padL, thrY); ctx.lineTo(w - padR, thrY); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText((S.audio.adaptive ? '감지 기준 ' : '임계 ') + fmtDb(thrDbNow), padL + 6 * dpr, Math.max(padT + 13 * dpr, thrY - 4 * dpr));
+    } else {
+      ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('감지 기준 대기 (최근 4초 소리 부족)', padL + 6 * dpr, padT + 2 * dpr);
+    }
     // 파형
     const win = 8000, t1 = now, t0 = now - win;
     const xOf = function (t) { return padL + clamp((t - t0) / win, 0, 1) * plotW; };
@@ -2217,7 +2823,7 @@ input[type="range"]{
     if (target === 'cam') {
       S.cam.roi = r; roiCam.render();
       $$('.roi-preset', el.roiPresetsCam).forEach(function (b) { b.classList.toggle('active', b.dataset.roi === key); });
-      if (camTracker) camTracker.reset();
+      resetCamDetector();
       camGraphData.points.length = 0; camGraphData.peaks.length = 0;
     } else {
       S.video.roi = r; roiVid.render();
@@ -2231,6 +2837,7 @@ input[type="range"]{
   const gridCanvas = document.createElement('canvas'); gridCanvas.width = GRID_W; gridCanvas.height = GRID_H;
   const gridCtx = gridCanvas.getContext('2d', { willReadFrequently: true });
   let camStream = null, camTracker = null, camFrameCb = null, camRaf = null, camFpsWin = [], lastFpsUpdate = 0;
+  let camLive = null, camLastOut = null;
   const camGraphData = { points: [], peaks: [] };
 
   function grabGrid(video, roi) {
@@ -2248,6 +2855,13 @@ input[type="range"]{
       w: GRID_W, h: GRID_H, smoothMs: 45, leakTauMs: 350,
       peak: { prominence: CORE.motionProminenceFromSens(S.cam.sens), cooldownMs: S.cam.cooldownMs }
     });
+    camLive = new CORE.LiveMotionDetector({ mode: S.cam.mode, sens: S.cam.sens, cooldownMs: S.cam.cooldownMs });
+    camLastOut = null;
+  }
+  function resetCamDetector() {
+    if (camTracker) camTracker.reset();
+    if (camLive) camLive.reset();
+    camLastOut = null;
   }
   function onCamMeta() {
     if (el.camVideo.videoWidth) {
@@ -2276,7 +2890,7 @@ input[type="range"]{
     S.cam.on = true; S.cam.facing = f;
     el.camPlaceholder.hidden = true; el.camRoi.hidden = false; el.camFlipBtn.disabled = false;
     el.camBtn.textContent = '📷 카메라 끄기';
-    if (!camTracker) initCamTracker(); else camTracker.reset();
+    if (!camTracker) initCamTracker(); else resetCamDetector();
     camGraphData.points.length = 0; camGraphData.peaks.length = 0; S.cam.previewPeaks = 0;
     try { gridCtx.drawImage(el.camVideo, 0, 0, 2, 2, 0, 0, 2, 2); } catch (e) {}
     onCamMeta();
@@ -2309,9 +2923,12 @@ input[type="range"]{
     const grid = grabGrid(el.camVideo, S.cam.roi);
     if (!grid) return;
     const r = camTracker.push(grid, GRID_W, GRID_H, nowPerf);
-    pushGraphPoint(camGraphData, nowPerf, r.signal);
-    if (r.events.length) {
-      for (let i = 0; i < r.events.length; i++) handlePeak('camera', nowPerf, r.events[i].v);
+    if (!camLive) initCamTracker();
+    const out = camLive.push(r.energy, r.flow, nowPerf);
+    camLastOut = out;
+    pushGraphPoint(camGraphData, nowPerf, out.norm);
+    if (out.events.length) {
+      for (let i = 0; i < out.events.length; i++) handlePeak('camera', nowPerf, out.events[i].v);
     }
   }
   function closeCamera(silent) {
@@ -2324,6 +2941,8 @@ input[type="range"]{
     el.camBtn.textContent = '📷 카메라 켜기';
     el.camFps.textContent = 'FPS —';
     if (camTracker) camTracker.reset();
+    if (camLive) camLive.reset();
+    camLastOut = null;
     camGraphData.points.length = 0; camGraphData.peaks.length = 0; S.cam.previewPeaks = 0;
     if (!silent) refreshHudPhase();
   }
@@ -2341,17 +2960,26 @@ input[type="range"]{
     if (!ok) { S.cam.facing = S.cam.facing === 'environment' ? 'user' : 'environment'; try { openCamera(S.cam.facing); } catch (e) {} }
     else toast(next === 'user' ? '전면 카메라로 전환했어요' : '후면 카메라로 전환했어요');
   }
+  function setCamMode(mode) {
+    S.cam.mode = mode === 'vertical' ? 'vertical' : 'energy';
+    if (el.camMode) el.camMode.value = S.cam.mode;
+    if (camLive) camLive.configure({ mode: S.cam.mode });
+    resetCamDetector();
+    camGraphData.points.length = 0; camGraphData.peaks.length = 0;
+  }
   function setCamSens(v) {
     v = clamp(Math.round(Number(v)), 1, 10);
     S.cam.sens = v;
-    const p = CORE.motionProminenceFromSens(v);
-    if (camTracker) camTracker.configurePeak({ prominence: p });
+    const pf = CORE.motionPromFracFromSens(v);
+    if (camLive) camLive.configure({ sens: v });
+    if (camTracker) camTracker.configurePeak({ prominence: CORE.motionProminenceFromSens(v) });
     el.camSens.value = String(v);
-    el.camSensVal.textContent = v + ' · 기준 진폭 ±' + (p * 100).toFixed(1) + '%';
+    el.camSensVal.textContent = v + ' · 감도 ' + Math.round(pf * 100) + '%';
   }
   function setCamCooldown(ms) {
     ms = clamp(Math.round(Number(ms)), 40, 400);
     S.cam.cooldownMs = ms;
+    if (camLive) camLive.configure({ cooldownMs: ms });
     if (camTracker) camTracker.configurePeak({ cooldownMs: ms });
     el.camCool.value = String(ms); el.camCoolVal.textContent = ms + ' ms';
     $$('.cool-preset', el.camCoolPresets).forEach(function (b) { b.classList.toggle('active', Number(b.dataset.ms) === ms); });
@@ -2362,22 +2990,19 @@ input[type="range"]{
     ctx.clearRect(0, 0, w, h);
     const padL = 10 * dpr, padR = 10 * dpr, padT = 10 * dpr, padB = 18 * dpr;
     const plotW = w - padL - padR, plotH = h - padT - padB;
-    const midY = padT + plotH / 2;
     const win = 8000, t1 = now, t0 = now - win;
     const xOf = function (t) { return padL + clamp((t - t0) / win, 0, 1) * plotW; };
-    const P = CORE.motionProminenceFromSens(S.cam.sens);
-    let maxAbs = P * 1.6;
-    for (let i = 0; i < camGraphData.points.length; i++) { const p = camGraphData.points[i]; if (p.t >= t0) maxAbs = Math.max(maxAbs, Math.abs(p.v) * 1.2); }
-    const yOf = function (v) { return midY - clamp(v / maxAbs, -1.1, 1.1) * (plotH / 2 - 2 * dpr); };
+    const yOf = function (v) { return padT + (1 - clamp(v, 0, 1.02)) * (plotH - 4 * dpr); };
     ctx.lineWidth = Math.max(1, dpr * 0.8); ctx.strokeStyle = gridColor();
-    for (let k = -1; k <= 1; k++) { const y = midY - k * (plotH / 2 - 2 * dpr); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); }
-    // 기준 진폭 ±P
+    [0, 0.5, 1].forEach(function (gv) { const y = yOf(gv); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); });
+    // 감지 기준선 (정규화 신호 0~1 기준 prominence)
+    const P = CORE.motionPromFracFromSens(S.cam.sens);
+    const yP = yOf(P);
     ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6 * dpr, 5 * dpr]); ctx.lineWidth = 1.5 * dpr;
-    [P, -P].forEach(function (v) { const y = yOf(v); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); });
-    ctx.restore();
+    ctx.beginPath(); ctx.moveTo(padL, yP); ctx.lineTo(w - padR, yP); ctx.stroke(); ctx.restore();
     ctx.fillStyle = '#fbbf24'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.font = (10.5 * dpr) + 'px system-ui,sans-serif';
-    ctx.fillText('기준 ±' + (P * 100).toFixed(1) + '%', padL + 4 * dpr, Math.max(padT + 12 * dpr, yOf(P) - 3 * dpr));
-    // 파형
+    ctx.fillText('감지 기준 ' + Math.round(P * 100) + '%' + ((camLastOut && !camLastOut.active) ? ' · 움직임 대기' : ''), padL + 4 * dpr, Math.max(padT + 12 * dpr, yP - 3 * dpr));
+    // 파형 (정규화 0~1)
     const pts = camGraphData.points; let started = false;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++) {
@@ -2388,7 +3013,7 @@ input[type="range"]{
     if (started) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2 * dpr; ctx.lineJoin = 'round'; ctx.stroke(); }
     else {
       ctx.fillStyle = axisColor(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = (12.5 * dpr) + 'px system-ui,sans-serif';
-      ctx.fillText(S.cam.on ? '움직임을 기다리는 중…' : '📷 카메라를 켜면 모션 파형이 여기에 표시됩니다', padL + plotW / 2, midY);
+      ctx.fillText(S.cam.on ? '움직임을 기다리는 중…' : '📷 카메라를 켜면 모션 신호가 여기에 표시됩니다', padL + plotW / 2, padT + plotH / 2);
     }
     for (let i = 0; i < camGraphData.peaks.length; i++) {
       const pk = camGraphData.peaks[i]; if (pk.t < t0 || pk.t > t1) continue;
@@ -2414,6 +3039,7 @@ input[type="range"]{
     el.vidPlayBtn.disabled = analyzing || !S.video.loaded;
     el.vidFile.disabled = analyzing;
     el.vidSlow.disabled = analyzing; el.vidSource.disabled = analyzing; el.vidSens.disabled = analyzing; el.vidCool.disabled = analyzing;
+    if (el.vidCoolPresets) $$('.cool-preset', el.vidCoolPresets).forEach(function (b) { b.disabled = analyzing; });
     const hasRes = !!S.video.result;
     el.vidAddBtn.disabled = analyzing || !hasRes;
     el.vidDelPeakBtn.disabled = analyzing || !hasRes || S.video.selectedPeak < 0;
@@ -2424,14 +3050,6 @@ input[type="range"]{
     el.vidTime.textContent = fmtDurSec(cur) + ' / ' + fmtDurSec(dur);
   }
   function fmtClockShort(sec) { const m = Math.floor(sec / 60), s = Math.floor(sec - m * 60); return m + ':' + (s < 10 ? '0' : '') + s; }
-  function signalValueAt(res, tMs) {
-    const ts = res.motionTimes; if (!ts || !ts.length) return null;
-    let lo = 0, hi = ts.length - 1;
-    if (tMs <= ts[0]) return res.motionSig[0];
-    if (tMs >= ts[hi]) return res.motionSig[hi];
-    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ts[mid] <= tMs) lo = mid; else hi = mid; }
-    return res.motionSig[lo];
-  }
   function clearVideoResult(clearCounts) {
     S.video.result = null; S.video.selectedPeak = -1;
     if (clearCounts) {
@@ -2443,27 +3061,51 @@ input[type="range"]{
     updateVideoResultInfo(); updateVideoPeakInfo(); refreshHudPhase();
     drawVideoTimeline();
   }
+  function strengthKor(k) { return k === 'strong' ? '강함' : k === 'medium' ? '보통' : '약함'; }
   function updateVideoResultInfo() {
     const res = S.video.result;
-    if (!res) { el.vidResultInfo.innerHTML = '영상을 불러오고 <b>자동 분석 시작</b>을 누르면 타임라인에 피크가 표시됩니다.'; el.vidCountInfo.textContent = '피크 0개'; return; }
-    const srcLabel = ({ motion: '영상 모션', audio: '오디오 트랙', hybrid: '모션+오디오 일치' })[res.sourceUsed] || res.sourceUsed;
-    const frames = res.motionSig.length;
+    if (!res) {
+      el.vidResultInfo.innerHTML = '영상을 불러오고 <b>자동 분석 시작</b>을 누르면 타임라인에 피크가 표시됩니다.';
+      el.vidCountInfo.textContent = '피크 0개';
+      if (el.vidGuide) el.vidGuide.hidden = true;
+      return;
+    }
+    const srcLabel = ({ motion: '영상 모션 (자동)', vertical: '수직 이동 (정밀)', audio: '오디오 트랙', hybrid: '모션+오디오 일치' })[res.sourceUsed] || res.sourceUsed;
+    const frames = res.motionTimes ? res.motionTimes.length : 0;
     let txt = '✅ ' + frames + '프레임 분석 완료 (' + res.fps.toFixed(1) + ' fps) · 분석: ' + srcLabel + ' · 피크 ' + res.peaks.length + '개 → ' + currentCount() + '회 (×' + S.mult + ') · 실제 시간 ' + (res.duration / res.slow).toFixed(1) + '초 (슬로모 ' + res.slow + 'x)';
-    if (res.audioOk && res.audioThresholdDb != null) txt += ' · 오디오 임계 ' + res.audioThresholdDb.toFixed(1) + ' dB';
     if (res.notes && res.notes.length) txt += ' · ' + res.notes.join(' · ');
     el.vidResultInfo.textContent = txt;
     el.vidCountInfo.textContent = '피크 ' + res.peaks.length + '개 · ' + currentCount() + '회';
+    if (el.vidGuide) {
+      let g = '신호 강도 ' + strengthKor(res.signalStrength) + ' · 감지된 피크 ' + res.peaks.length + '개';
+      if (res.peaks.length === 0) g += ' · 안 잡히면 민감도를 올려 보세요';
+      else if (res.signalStrength === 'weak') g += ' · 약한 신호예요 — 안 잡히면 민감도를 올려 보세요';
+      else g += ' · 개수가 적거나 많다면 민감도·쿨다운을 조절해 보세요';
+      if (res.audioOk) g += ' · 오디오 피크 ' + (res.audioPeakCount || 0) + '개';
+      g += ' · 민감도/쿨다운/소스 변경 → 즉시 재계산';
+      el.vidGuide.textContent = g;
+      el.vidGuide.hidden = false;
+      el.vidGuide.classList.toggle('warn', res.peaks.length === 0 || res.signalStrength === 'weak');
+    }
   }
   function updateVideoPeakInfo() {
     const res = S.video.result;
     if (!res || S.video.selectedPeak < 0 || !res.peaks[S.video.selectedPeak]) {
-      el.vidPeakInfo.textContent = '타임라인을 누르면 그 시점으로 영상이 이동합니다. 빨간 점을 누르면 피크가 선택되고, 선택 피크 삭제로 잘못 잡힌 피크를 지울 수 있어요.';
+      el.vidPeakInfo.textContent = '타임라인을 누르면 그 시점으로 영상이 이동합니다. 빨간 점을 누르면 피크가 선택되고, 선택 피크 삭제로 잘못 잡힌 피크를 지울 수 있어요. (민감도·쿨다운·소스를 바꾸면 자동으로 다시 계산됩니다 — 수동 보정은 초기화돼요)';
       el.vidDelPeakBtn.disabled = true;
       return;
     }
     const pk = res.peaks[S.video.selectedPeak];
     el.vidPeakInfo.textContent = '선택된 피크: ' + (pk.tMs / 1000).toFixed(2) + '초' + (pk.manual ? ' (수동 추가)' : '') + ' — [선택 피크 삭제]로 지울 수 있어요. (피크 ' + res.peaks.length + '개 중 ' + (S.video.selectedPeak + 1) + '번째)';
     el.vidDelPeakBtn.disabled = !!(S.video.analyzing);
+  }
+  function audioDbAt(res, tMs) {
+    const c = res.audioCurve; if (!c || !c.length) return null;
+    let lo = 0, hi = c.length - 1;
+    if (tMs <= c[0].tMs) return c[0].db;
+    if (tMs >= c[hi].tMs) return c[hi].db;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid].tMs <= tMs) lo = mid; else hi = mid; }
+    return c[lo].db;
   }
   function drawVideoTimeline() {
     const cv = el.vidTimeline; const fc = fitCanvas(cv); if (!fc) return;
@@ -2486,33 +3128,36 @@ input[type="range"]{
       ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
       if (s < durSec - stepSec * 0.3 || s === 0) ctx.fillText(fmtClockShort(s), clamp(x, padL + 14 * dpr, w - padR - 14 * dpr), h - 15 * dpr);
     }
-    ctx.beginPath(); ctx.moveTo(padL, midY); ctx.lineTo(w - padR, midY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(padL, padT + plotH); ctx.lineTo(w - padR, padT + plotH); ctx.stroke();
     const res = S.video.result;
     if (res) {
-      const sig = res.motionSig;
-      let maxAbs = res.motionProminence * 1.5;
-      for (let i = 0; i < sig.length; i++) { if (Math.abs(sig[i]) > maxAbs) maxAbs = Math.abs(sig[i]); }
-      const yM = function (v) { return midY - clamp(v / maxAbs, -1.15, 1.15) * (plotH / 2 - 2 * dpr); };
-      // 모션 파형
-      ctx.beginPath();
-      for (let i = 0; i < sig.length; i++) { const x = xOf(res.motionTimes[i]), y = yM(sig[i]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.7 * dpr; ctx.lineJoin = 'round'; ctx.stroke();
-      // 기준 진폭 ±P
-      ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.setLineDash([4 * dpr, 4 * dpr]); ctx.lineWidth = dpr;
-      const yP = yM(res.motionProminence);
-      ctx.beginPath(); ctx.moveTo(padL, yP); ctx.lineTo(w - padR, yP); ctx.moveTo(padL, 2 * midY - yP); ctx.lineTo(w - padR, 2 * midY - yP); ctx.stroke(); ctx.restore();
-      // 오디오 커브
+      const yW = function (v) { return padT + (1 - clamp(v, 0, 1)) * plotH; };
+      // 오디오 커브 (dB, 0 ~ -80)
       if (res.audioCurve && res.audioCurve.length) {
         const yA = function (db) { return padT + (0 - clamp(db, -80, 0)) / 80 * plotH; };
         ctx.beginPath();
         for (let i = 0; i < res.audioCurve.length; i++) { const p = res.audioCurve[i]; const x = xOf(p.tMs), y = yA(p.db); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.strokeStyle = 'rgba(167,139,250,.8)'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+        ctx.strokeStyle = 'rgba(167,139,250,.75)'; ctx.lineWidth = 1.1 * dpr; ctx.stroke();
+      }
+      // 감지 신호 (정규화 0~1) 또는 수직 이동 파형
+      const wave = res.wave;
+      if (wave && wave.length) {
+        ctx.beginPath();
+        for (let i = 0; i < wave.length; i++) { const x = xOf(res.motionTimes[i]), y = yW(wave[i]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.7 * dpr; ctx.lineJoin = 'round'; ctx.stroke();
+        // 감지 기준선 (prominence)
+        if (res.promFrac != null) {
+          ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.setLineDash([4 * dpr, 4 * dpr]); ctx.lineWidth = dpr;
+          const yP = yW(res.promFrac); ctx.beginPath(); ctx.moveTo(padL, yP); ctx.lineTo(w - padR, yP); ctx.stroke(); ctx.restore();
+        }
       }
       // 피크 점 (빨강)
       for (let i = 0; i < res.peaks.length; i++) {
         const pk = res.peaks[i]; const x = xOf(pk.tMs);
-        const yv = pk.v != null ? pk.v : signalValueAt(res, pk.tMs);
-        const y = yv != null ? yM(yv) : midY;
+        let y = midY;
+        if (pk.v != null) y = yW(pk.v);
+        else if (pk.peakDb != null) y = padT + (0 - clamp(pk.peakDb, -80, 0)) / 80 * plotH;
+        else if (res.wave) { const idx = clamp(Math.round(pk.tMs / durMs * (res.wave.length - 1)), 0, res.wave.length - 1); y = yW(res.wave[idx]); }
         const sel = i === S.video.selectedPeak;
         if (sel) { ctx.beginPath(); ctx.arc(x, y, 9.5 * dpr, 0, 6.2832); ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6 * dpr; ctx.stroke(); }
         ctx.beginPath(); ctx.arc(x, y, (sel ? 5.2 : 4.2) * dpr, 0, 6.2832); ctx.fillStyle = '#f87171'; ctx.fill();
@@ -2536,7 +3181,7 @@ input[type="range"]{
         if (v.requestVideoFrameCallback) {
           let called = false;
           v.requestVideoFrameCallback(function (now, meta) { called = true; finish(meta && meta.mediaTime != null ? meta.mediaTime : fallback); });
-          setTimeout(function () { if (!called) finish(fallback); }, 30);
+          setTimeout(function () { if (!called) finish(fallback); }, 60);
         } else finish(fallback);
       };
       const onSeeked = function () { grabVfc(v.currentTime); };
@@ -2610,7 +3255,8 @@ input[type="range"]{
       setTimeout(function () { finish(tLast !== null && tLast > t0 ? (n - 1) / (tLast - t0) : 30); }, 2600);
     });
   }
-  async function analyzeVideoAudio(file, slow, coolMs, sens) {
+  /** 영상 파일의 오디오 트랙 → 대역 필터 + 엔벨로프 dB 커브 (피크 검출은 detectAudioEnvelopePeaks 로 즉시 재계산) */
+  async function analyzeVideoAudio(file) {
     try {
       const ab = await file.arrayBuffer();
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -2621,22 +3267,98 @@ input[type="range"]{
       const mono = new Float32Array(n);
       for (let ch = 0; ch < nch; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i]; }
       if (nch > 1) for (let i = 0; i < n; i++) mono[i] /= nch;
-      // 노이즈 플로어 자동 추정
-      const st = CORE.calibrateNoise(mono, sr, {});
-      const thresholdDb = CORE.clamp(Math.round((st.recommended + (6 - sens) * 1.5) * 2) / 2, -66, -14);
-      const det = new CORE.AudioPeakDetector({ thresholdDb: thresholdDb, cooldownMs: coolMs * slow });
-      const events = [], curve = [];
-      const block = 1024;
-      for (let i = 0; i < n; i += block) {
-        const r = det.processChunk(mono.subarray(i, Math.min(n, i + block)), sr);
-        curve.push({ tMs: r.blockEndSec * 1000, db: r.maxEnvDb });
-        for (let k = 0; k < r.events.length; k++) events.push({ tMs: r.events[k].tSec * 1000, peakDb: r.events[k].peakDb });
-        if ((i / block) % 64 === 0) await Promise.resolve();
-      }
-      return { ok: true, events: events, curve: curve, thresholdDb: thresholdDb, noise: { mean: st.mean, std: st.std }, sr: sr, dur: buf.duration };
+      const env = CORE.audioEnvelopeFromSamples(mono, sr, { loHz: S.audio.loHz, hiHz: S.audio.hiHz });
+      return { ok: true, envDb: env.envDb, envDtMs: env.dtMs, blockMs: env.blockMs, sr: sr, dur: buf.duration, nch: nch };
     } catch (e) {
-      return { ok: false, events: [], curve: [], thresholdDb: null, err: String(e && e.message ? e.message : e) };
+      return { ok: false, err: String(e && e.message ? e.message : e) };
     }
+  }
+
+  /** 분석 결과의 원시 파형(모션 energy/flow + 오디오 엔벨로프)으로 피크를 즉시 재계산 (재스캔 없음) */
+  function recomputeVideoPeaks(opts) {
+    const res = S.video.result;
+    if (!res || !res.raw) return null;
+    const o = opts || {};
+    const slow = S.video.slow || res.slow || 1;
+    res.slow = slow;
+    const coolMedia = S.video.cooldownMs * slow;
+    const source = S.video.source;
+    const sens = S.video.sens;
+    const frames = { times: res.raw.times, energy: res.raw.energy, flow: res.raw.flow };
+    const mAuto = CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: coolMedia });
+    let mVert = null;
+    if (source === 'vertical') mVert = CORE.detectMotionPeaks(frames, { mode: 'vertical', sens: sens, cooldownMs: coolMedia });
+    let audioEvents = [], audioStrength = 'weak', audioActiveFrac = 0;
+    if (res.raw.audioOk && res.raw.audioEnvDb) {
+      const ares = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, {
+        sens: sens, cooldownMs: coolMedia, blockMs: res.raw.audioBlockMs, centered: true
+      });
+      audioEvents = ares.peaks;
+      audioActiveFrac = ares.coarseCount ? (ares.activeBlocks / ares.coarseCount) : 0;
+      audioStrength = audioActiveFrac >= 0.6 ? 'strong' : (audioActiveFrac >= 0.25 ? 'medium' : 'weak');
+    }
+    const notes = [];
+    let peaks = [], sourceUsed = 'motion', wave = null, promFrac = mAuto.promFrac, strength = mAuto.strength;
+    const mapMotion = function (p) { return { tMs: p.tMs, v: clamp(p.v, 0, 1), peakDb: null }; };
+    if (source === 'motion') {
+      peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
+    } else if (source === 'vertical') {
+      peaks = mVert.peaks.map(mapMotion); sourceUsed = 'vertical'; wave = mVert.norm; promFrac = mVert.promFrac; strength = mVert.strength;
+    } else if (source === 'audio') {
+      if (!res.raw.audioOk) {
+        peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
+        notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+      } else {
+        peaks = audioEvents.map(function (e) { return { tMs: e.tMs, v: null, peakDb: e.peakDb }; });
+        sourceUsed = 'audio'; strength = audioStrength;
+      }
+    } else { // hybrid
+      if (!res.raw.audioOk) {
+        peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
+        notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+      } else {
+        // 하이브리드: 매칭 단계에서는 양발 펄스 수준의 짧은 내부 쿨다운(≤95ms)으로 두 신호의 피크를 모두 잡아
+        // ±90ms 안에서 일치시킨 뒤, 사용자 쿨다운으로 중복을 정리한다 (기본 220ms → 오른발·단일, 85ms → 양발).
+        const unitCool = Math.min(coolMedia, 95 * slow);
+        const mH = (unitCool === coolMedia) ? mAuto : CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: unitCool });
+        let aH = audioEvents;
+        if (unitCool !== coolMedia) {
+          const ares2 = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, { sens: sens, cooldownMs: unitCool, blockMs: res.raw.audioBlockMs, centered: true });
+          aH = ares2.peaks;
+        }
+        const matched = CORE.matchHybrid(aH, mH.peaks, 90 * slow);
+        matched.sort(function (a, b) { return a.tMs - b.tMs; });
+        let lastT = -1e9;
+        for (let i = 0; i < matched.length; i++) {
+          if (matched[i].tMs - lastT >= coolMedia) { lastT = matched[i].tMs; peaks.push({ tMs: matched[i].tMs, v: null, peakDb: null }); }
+        }
+        sourceUsed = 'hybrid'; wave = mAuto.norm;
+        strength = (mAuto.strength === 'strong' && audioStrength === 'strong') ? 'strong' : ((mAuto.strength !== 'weak' || audioStrength !== 'weak') ? 'medium' : 'weak');
+        if (!peaks.length) notes.push('모션·오디오가 ±' + Math.round(90 * slow) + 'ms 안에 함께 잡힌 피크가 없었습니다');
+      }
+    }
+    peaks.sort(function (a, b) { return a.tMs - b.tMs; });
+    res.peaks = peaks;
+    res.sourceUsed = sourceUsed;
+    res.notes = notes;
+    res.wave = wave;
+    res.promFrac = promFrac;
+    res.motionPeaks = mAuto.peaks;
+    res.verticalPeaks = mVert ? mVert.peaks : null;
+    res.audioPeaks = audioEvents;
+    res.audioPeakCount = audioEvents.length;
+    res.signalStrength = strength;
+    res.audioStrength = audioStrength;
+    res.motionStats = { eSpanMedian: mAuto.eSpanMedian, fSpanMedian: mAuto.fSpanMedian, activeFrac: mAuto.activeFrac };
+    S.video.selectedPeak = -1;
+    S.detected = peaks.length;
+    S.manualAdj = 0;
+    S.elapsedMs = (res.duration / slow) * 1000;
+    S.phase = 'ended'; S.durationMs = null;
+    updateCounter(false); updateStats(); updateHudTime(); refreshHudPhase();
+    updateVideoResultInfo(); updateVideoPeakInfo(); drawVideoTimeline();
+    if (o.syncRecord !== false) syncVideoRecord();
+    return res;
   }
 
   function onVidFileChange() {
@@ -2653,6 +3375,7 @@ input[type="range"]{
     el.vidPlaceholder.hidden = false; el.vidRoi.hidden = true;
     el.vidProgressWrap.hidden = true; setVidProgress(0, '');
     el.vidResultInfo.textContent = '영상 정보를 읽는 중…';
+    if (el.vidGuide) el.vidGuide.hidden = true;
     drawVideoTimeline();
     const p = new Promise(function (res) {
       let done = false; const fin = function (ok) { if (done) return; done = true; res(ok); };
@@ -2709,30 +3432,34 @@ input[type="range"]{
     updateCounter(false); updateStats(); updateHudTime();
     setVidUIState('analyzing'); refreshHudPhase();
     el.vidProgressWrap.hidden = false; setVidProgress(0, '분석 준비 중…');
+    if (el.vidGuide) el.vidGuide.hidden = true;
     await yieldUI();
     // fps 확인(짧은 재생 프로브)이 아직 끝나지 않았으면 기다린다 — 분석 중 겹치지 않도록
     if (!(S.video.fps > 0) && vidFpsPending) { try { await vidFpsPending; } catch (e) {} await yieldUI(); }
     if (S.video.cancelRequested) { finishVideoCancel(); return; }
-    if (S.video.result) { S.video.result = null; }
     const fps = (S.video.fps > 0 && S.video.fps < 125) ? S.video.fps : 30, duration = S.video.duration || v.duration, slow = S.video.slow || 1;
-    const coolMediaMs = S.video.cooldownMs * slow;
-    const prom = CORE.motionProminenceFromSens(S.video.sens);
-    const source = S.video.source;
-    const wantAudio = source !== 'motion';
-    // ---- 1) 영상 모션 분석 (프레임 단위 seek) ----
-    const tracker = new CORE.MotionTracker({ w: GRID_W, h: GRID_H, peak: { prominence: prom, cooldownMs: coolMediaMs } });
-    const motionSig = [], motionTimes = [], motionEvents = [];
+    // ---- 1) 영상 모션 분석 (프레임 단위 seek) → 원시 파형(에너지·수직 흐름·수직 엣지 변화·적분 위치) 저장 ----
+    const tracker = new CORE.MotionTracker({ w: GRID_W, h: GRID_H, peak: { prominence: CORE.motionProminenceFromSens(S.video.sens), cooldownMs: S.video.cooldownMs * slow } });
+    const times = [], energyArr = [], flowArr = [], vEnergyArr = [], posArr = [];
     const totalFrames = Math.max(1, Math.floor(duration * fps));
     const roi = S.video.roi;
     const gcanvas = document.createElement('canvas'); gcanvas.width = GRID_W; gcanvas.height = GRID_H;
     const gctx = gcanvas.getContext('2d', { willReadFrequently: true });
-    const progMotion = wantAudio ? 0.72 : 0.97;
+    const progMotion = 0.86;
     let cancelled = false;
+    const frameDtMs = 1000 / fps;
+    let lastMt = -1e9;
     for (let i = 0; i <= totalFrames; i++) {
       if (S.video.cancelRequested) { cancelled = true; break; }
-      const target = clamp(i / fps, 0, Math.max(0, duration - 0.001));
+      // 프레임 경계에서 반올림 오차가 생기지 않도록 프레임 중앙 시각으로 seek
+      const target = clamp((i + 0.5) / fps, 0, Math.max(0, duration - 0.001));
       const mt = await seekToMedia(v, target);
       if (S.video.cancelRequested) { cancelled = true; break; }
+      // 같은 프레임이 중복되면 한 번 더 앞쪽 시각으로 재시도 (중복 프레임 → 에너지 0 왜곡 방지)
+      if (mt <= lastMt + 0.25 / fps && i > 0) {
+        const mt2 = await seekToMedia(v, Math.min(duration - 0.001, target + 0.6 / fps));
+        if (mt2 > lastMt + 0.25 / fps) { /* 진행 */ }
+      }
       const vw = v.videoWidth, vh = v.videoHeight;
       if (!vw || !vh) { cancelled = true; break; }
       gctx.imageSmoothingEnabled = true;
@@ -2741,9 +3468,11 @@ input[type="range"]{
       try { gctx.drawImage(v, sx, sy, sw, sh, 0, 0, GRID_W, GRID_H); } catch (e) { cancelled = true; break; }
       const img = gctx.getImageData(0, 0, GRID_W, GRID_H);
       const grid = CORE.gridFromRGBA(img.data, GRID_W, GRID_H);
-      const r = tracker.push(grid, GRID_W, GRID_H, mt * 1000);
-      motionSig.push(r.signal); motionTimes.push(mt * 1000);
-      for (let k = 0; k < r.events.length; k++) motionEvents.push({ tMs: r.events[k].tMs, v: r.events[k].v });
+      lastMt = mt;
+      // 프레임 시각은 균일 간격(i/fps) 사용 — mediaTime 메타데이터의 중복/건너뜀으로 인한 왜곡 방지
+      const tMs = i * frameDtMs;
+      const r = tracker.push(grid, GRID_W, GRID_H, tMs);
+      times.push(tMs); energyArr.push(r.energy); flowArr.push(r.flow); vEnergyArr.push(r.verticalEnergy); posArr.push(r.signal);
       if (i % 3 === 0) {
         setVidProgress(progMotion * i / totalFrames, '영상 모션 분석 중… 프레임 ' + i + ' / ' + (totalFrames + 1));
         await yieldUI();
@@ -2751,42 +3480,31 @@ input[type="range"]{
     }
     if (cancelled) { finishVideoCancel(); return; }
     try { v.currentTime = 0; } catch (e) {}
-    // ---- 2) 오디오 트랙 (옵션) ----
-    let audioRes = { ok: false, events: [], curve: [], thresholdDb: null };
-    if (wantAudio) {
-      setVidProgress(progMotion, '오디오 트랙 분석 중…'); await yieldUI();
-      audioRes = await analyzeVideoAudio(file, slow, S.video.cooldownMs, S.video.sens);
-      if (S.video.cancelRequested) { finishVideoCancel(); return; }
-      setVidProgress(0.98, '결과 정리 중…'); await yieldUI();
+    // ---- 2) 오디오 트랙 (항상 디코딩 — 소스 전환 시 재분석 없이 즉시 재계산용) ----
+    setVidProgress(0.88, '오디오 트랙 분석 중…'); await yieldUI();
+    const audioRes = await analyzeVideoAudio(file);
+    if (S.video.cancelRequested) { finishVideoCancel(); return; }
+    setVidProgress(0.96, '피크 계산 중…'); await yieldUI();
+    // 오디오 커브(그리기용, 최대 ~1500점)
+    let audioCurve = [];
+    if (audioRes.ok && audioRes.envDb && audioRes.envDb.length) {
+      const step = Math.max(1, Math.floor(audioRes.envDb.length / 1500));
+      for (let i = 0; i < audioRes.envDb.length; i += step) audioCurve.push({ tMs: i * audioRes.envDtMs, db: audioRes.envDb[i] });
     }
-    // ---- 3) 결합 ----
-    const notes = [];
-    let peaks = [], sourceUsed = 'motion';
-    const audioUsable = wantAudio && audioRes.ok;
-    if (source === 'motion') {
-      peaks = motionEvents.map(function (e) { return { tMs: e.tMs, v: e.v }; }); sourceUsed = 'motion';
-    } else if (!audioUsable) {
-      peaks = motionEvents.map(function (e) { return { tMs: e.tMs, v: e.v }; }); sourceUsed = 'motion';
-      notes.push('오디오 트랙을 읽지 못해 영상 모션만으로 분석했습니다');
-    } else if (source === 'audio') {
-      peaks = audioRes.events.map(function (e) { return { tMs: e.tMs, v: null, peakDb: e.peakDb }; }); sourceUsed = 'audio';
-    } else {
-      const matched = CORE.matchHybrid(audioRes.events, motionEvents, 90 * slow);
-      peaks = matched.map(function (m) { return { tMs: m.tMs, v: null }; }); sourceUsed = 'hybrid';
-      if (!matched.length) notes.push('모션·오디오가 ±' + Math.round(90 * slow) + 'ms 안에 함께 잡힌 피크가 없었습니다');
-    }
-    peaks.sort(function (a, b) { return a.tMs - b.tMs; });
     S.video.result = {
-      peaks: peaks, motionSig: motionSig, motionTimes: motionTimes, motionEvents: motionEvents,
-      audioCurve: audioRes.curve || [], audioEvents: audioRes.events || [], audioOk: !!audioRes.ok,
-      audioThresholdDb: audioRes.thresholdDb, motionProminence: prom, fps: fps, duration: duration, slow: slow,
-      sourceUsed: sourceUsed, sourceRequested: source, notes: notes, file: S.video.name, analyzedAt: Date.now()
+      raw: {
+        times: times, energy: energyArr, flow: flowArr, vEnergy: vEnergyArr, pos: posArr,
+        audioOk: !!audioRes.ok, audioEnvDb: audioRes.ok ? audioRes.envDb : null, audioEnvDtMs: audioRes.envDtMs,
+        audioBlockMs: audioRes.blockMs
+      },
+      motionTimes: times, audioCurve: audioCurve, audioOk: !!audioRes.ok,
+      audioThresholdDb: null, fps: fps, duration: duration, slow: slow,
+      sourceRequested: S.video.source, notes: [], file: S.video.name, analyzedAt: Date.now()
     };
-    S.detected = peaks.length; S.manualAdj = 0; S.elapsedMs = (duration / slow) * 1000; S.phase = 'ended'; S.durationMs = null; S.video.analyzing = false;
-    setVidProgress(1, '분석 완료 — 피크 ' + peaks.length + '개');
+    S.video.analyzing = false;
+    recomputeVideoPeaks({ syncRecord: false });
+    setVidProgress(1, '분석 완료 — 피크 ' + S.video.result.peaks.length + '개');
     setVidUIState('done');
-    updateCounter(false); updateStats(); updateHudTime(); refreshHudPhase();
-    updateVideoResultInfo(); updateVideoPeakInfo(); drawVideoTimeline();
     autoSaveVideoRecord();
   }
   function onVidTimelineClick(e) {
@@ -2844,12 +3562,19 @@ input[type="range"]{
   }
   function setVidSens(v) {
     v = clamp(Math.round(Number(v)), 1, 10); S.video.sens = v;
-    const p = CORE.motionProminenceFromSens(v);
-    el.vidSens.value = String(v); el.vidSensVal.textContent = v + ' · 기준 진폭 ±' + (p * 100).toFixed(1) + '%';
+    const pf = CORE.motionPromFracFromSens(v);
+    el.vidSens.value = String(v); el.vidSensVal.textContent = v + ' · 감도 ' + Math.round(pf * 100) + '%';
   }
   function setVidCooldown(ms) {
     ms = clamp(Math.round(Number(ms)), 40, 400); S.video.cooldownMs = ms;
     el.vidCool.value = String(ms); el.vidCoolVal.textContent = ms + ' ms';
+    $$('.cool-preset', el.vidCoolPresets).forEach(function (b) { b.classList.toggle('active', Number(b.dataset.ms) === ms); });
+  }
+  /** 민감도·쿨다운·소스·배속 변경 시: 재스캔 없이 원시 파형으로 즉시 재계산 */
+  function liveUpdateVideoParams() {
+    if (!S.video.result || !S.video.result.raw || S.video.analyzing) return;
+    recomputeVideoPeaks();
+    toast('재스캔 없이 즉시 다시 계산했어요 — 피크 ' + S.video.result.peaks.length + '개');
   }
 
   // ------------------------------------------------------------ modals & misc UI
@@ -2952,22 +3677,34 @@ input[type="range"]{
     el.micBtn.addEventListener('click', function () { if (S.audio.micOn) closeMic(); else openMic(); });
     el.calibBtn.addEventListener('click', function () { if (!S.audio.micOn) { toast('먼저 마이크를 켜 주세요'); return; } startCalib(3000, false); });
     el.thrSlider.addEventListener('input', function () { setThresholdDb(Number(el.thrSlider.value)); });
+    el.audSens.addEventListener('input', function () { setAudioSens(Number(el.audSens.value)); });
+    el.chkAdaptive.addEventListener('change', function () {
+      setAudioAdaptive(el.chkAdaptive.checked);
+      calibInfo.textContent = S.audio.adaptive ? '자동 임계(적응형)를 켰어요 — 최근 4초 소리 범위에 맞춰 기준을 스스로 조정합니다.' : '고정 임계 모드예요 — 고급의 고정 임계값(dB)이나 주변 소음 측정(3초)을 사용합니다.';
+      refreshHudPhase();
+    });
     el.coolSlider.addEventListener('input', function () { setAudioCooldown(Number(el.coolSlider.value)); });
     $$('.cool-preset', el.audioCoolPresets).forEach(function (b) { b.addEventListener('click', function () { setAudioCooldown(Number(b.dataset.ms)); }); });
+    $$('.band-preset', el.bandPresets).forEach(function (b) {
+      b.addEventListener('click', function () {
+        setAudioBand(Number(b.dataset.lo), Number(b.dataset.hi));
+        calibInfo.textContent = '감지 대역을 ' + S.audio.loHz + '–' + S.audio.hiHz + ' Hz로 설정했어요. 화면의 현재 음량/감지 기준을 확인해 보세요.';
+        toast('감지 대역 적용: ' + S.audio.loHz + '–' + S.audio.hiHz + ' Hz', 'ok');
+      });
+    });
     el.bandApply.addEventListener('click', function () {
       let lo = Number(el.bandLo.value), hi = Number(el.bandHi.value);
       if (!isFinite(lo) || !isFinite(hi)) { toast('숫자를 입력해 주세요'); return; }
-      lo = clamp(Math.round(lo), 300, 8000); hi = clamp(Math.round(hi), 1000, 14000);
+      lo = clamp(Math.round(lo), 80, 8000); hi = clamp(Math.round(hi), 1000, 14000);
       if (hi - lo < 300) { toast('상한은 하한보다 300 Hz 이상 커야 해요', 'warn'); return; }
-      S.audio.loHz = lo; S.audio.hiHz = hi;
-      el.bandLo.value = String(lo); el.bandHi.value = String(hi);
-      audioDet.configure({ loHz: lo, hiHz: hi }); audioDet.reset();
-      calibInfo.textContent = '감지 대역을 ' + lo + '–' + hi + ' Hz로 설정했어요. 주변 소음 측정으로 임계값을 다시 맞춰 보세요.';
+      setAudioBand(lo, hi);
+      calibInfo.textContent = '감지 대역을 ' + lo + '–' + hi + ' Hz로 설정했어요. 화면의 현재 음량/감지 기준을 확인해 보세요.';
       toast('감지 대역 적용: ' + lo + '–' + hi + ' Hz', 'ok');
     });
     // camera tab
     el.camBtn.addEventListener('click', onCamBtnClick);
     el.camFlipBtn.addEventListener('click', onCamFlipClick);
+    el.camMode.addEventListener('change', function () { setCamMode(el.camMode.value); toast(S.cam.mode === 'vertical' ? '감지 방식: 수직 이동 (정밀)' : '감지 방식: 움직임 에너지 (자동)'); });
     $$('.roi-preset', el.roiPresetsCam).forEach(function (b) { b.addEventListener('click', function () { applyRoiPreset('cam', b.dataset.roi); }); });
     el.camSens.addEventListener('input', function () { setCamSens(Number(el.camSens.value)); });
     el.camCool.addEventListener('input', function () { setCamCooldown(Number(el.camCool.value)); });
@@ -2982,11 +3719,12 @@ input[type="range"]{
     el.vidVideo.addEventListener('ended', function () { el.vidPlayBtn.textContent = '▶ 재생'; });
     el.vidVideo.addEventListener('timeupdate', function () { updateVidTimeLabel(); });
     el.vidTimeline.addEventListener('click', onVidTimelineClick);
-    el.vidSlow.addEventListener('change', function () { S.video.slow = clamp(Number(el.vidSlow.value) || 1, 1, 8); });
-    el.vidSource.addEventListener('change', function () { S.video.source = el.vidSource.value; });
+    el.vidSlow.addEventListener('change', function () { S.video.slow = clamp(Number(el.vidSlow.value) || 1, 1, 8); if (S.video.result && S.video.result.raw) recomputeVideoPeaks(); });
+    el.vidSource.addEventListener('change', function () { S.video.source = el.vidSource.value; liveUpdateVideoParams(); });
     $$('.roi-preset', el.roiPresetsVid).forEach(function (b) { b.addEventListener('click', function () { applyRoiPreset('vid', b.dataset.roi); }); });
-    el.vidSens.addEventListener('input', function () { setVidSens(Number(el.vidSens.value)); });
-    el.vidCool.addEventListener('input', function () { setVidCooldown(Number(el.vidCool.value)); });
+    el.vidSens.addEventListener('input', function () { setVidSens(Number(el.vidSens.value)); if (S.video.result && S.video.result.raw && !S.video.analyzing) recomputeVideoPeaks(); });
+    el.vidCool.addEventListener('input', function () { setVidCooldown(Number(el.vidCool.value)); if (S.video.result && S.video.result.raw && !S.video.analyzing) recomputeVideoPeaks(); });
+    $$('.cool-preset', el.vidCoolPresets).forEach(function (b) { b.addEventListener('click', function () { setVidCooldown(Number(b.dataset.ms)); if (S.video.result && S.video.result.raw && !S.video.analyzing) recomputeVideoPeaks(); }); });
     el.vidAnalyzeBtn.addEventListener('click', function () { analyzeVideo().catch(function (e) { S.video.analyzing = false; setVidUIState('idle'); toast('분석 중 오류: ' + (e && e.message ? e.message : e), 'warn'); }); });
     el.vidCancelBtn.addEventListener('click', function () { if (S.video.analyzing) S.video.cancelRequested = true; });
     el.vidAddBtn.addEventListener('click', onVidAddClick);
@@ -3006,14 +3744,15 @@ input[type="range"]{
     applyTheme(savedTheme);
     // 초기 컨트롤 상태
     setThresholdDb(S.audio.thresholdDb); setAudioCooldown(S.audio.cooldownMs);
-    setCamSens(S.cam.sens); setCamCooldown(S.cam.cooldownMs); initCamTracker();
+    setAudioSens(S.audio.sens); setAudioAdaptive(S.audio.adaptive);
+    setCamMode(S.cam.mode); setCamSens(S.cam.sens); setCamCooldown(S.cam.cooldownMs); initCamTracker();
     setVidSens(S.video.sens); setVidCooldown(S.video.cooldownMs);
-    el.calibInfo.textContent = '마이크를 켜고 주변 소음을 측정하면 노이즈 플로어에 맞는 임계값을 자동으로 설정해 드려요.';
+    el.calibInfo.textContent = '마이크를 켜면 자동 임계(적응형)로 바로 측정할 수 있어요. 고정 임계값을 원하면 아래 고급에서 자동 임계를 끄거나 주변 소음 측정(3초)을 눌러 보세요.';
     // ROI 오버레이
     roiCam = createRoi('cam', el.camWrap, el.camRoi, el.camRoiHandle,
       function () { return S.cam.roi; },
       function (r) { S.cam.roi = r; $$('.roi-preset', el.roiPresetsCam).forEach(function (b) { b.classList.remove('active'); }); },
-      function () { if (camTracker) camTracker.reset(); camGraphData.points.length = 0; camGraphData.peaks.length = 0; });
+      function () { resetCamDetector(); camGraphData.points.length = 0; camGraphData.peaks.length = 0; });
     roiVid = createRoi('vid', el.vidWrap, el.vidRoi, el.vidRoiHandle,
       function () { return S.video.roi; },
       function (r) { S.video.roi = r; $$('.roi-preset', el.roiPresetsVid).forEach(function (b) { b.classList.remove('active'); }); });
@@ -3045,10 +3784,17 @@ input[type="range"]{
     closeModal: closeModal,
     switchTab: switchTab,
     setThresholdDb: setThresholdDb,
-    setThresholdRaw: function (db) { S.audio.thresholdDb = db; if (audioDet) audioDet.configure({ thresholdDb: db }); },
+    setThresholdRaw: function (db) { S.audio.adaptive = false; S.audio.thresholdDb = db; if (audioDet) audioDet.configure({ adaptive: false, thresholdDb: db }); if (el.chkAdaptive) el.chkAdaptive.checked = false; if (el.thrSlider) el.thrSlider.disabled = false; if (el.audSens) el.audSens.disabled = true; updateAudioLevelInfo(performance.now(), true); },
+    setAudioSens: setAudioSens,
+    setAudioAdaptive: setAudioAdaptive,
+    setAudioBand: setAudioBand,
     startCalib: startCalib,
     finishCalib: finishCalib,
     setCamSens: setCamSens,
+    setCamMode: setCamMode,
+    setVidSens: setVidSens,
+    setVidCooldown: setVidCooldown,
+    recomputeVideoPeaks: recomputeVideoPeaks,
     setPreset: setPreset,
     setMult: setMult,
     finishSession: finishSession,
@@ -3056,7 +3802,7 @@ input[type="range"]{
     beginRunning: beginRunning,
     debugPeak: function (source, tMs) { handlePeak(source, tMs == null ? performance.now() : tMs, -10); },
     onMusicManualPlay: function () {
-      if (S.phase === 'running' && S.tab === 'audio' && S.audio.micOn && !(calib.active && calib.auto)) startCalib(1200, true);
+      if (S.phase === 'running' && S.tab === 'audio' && S.audio.micOn && !S.audio.adaptive && !(calib.active && calib.auto)) startCalib(1200, true);
     },
     getState: function () {
       const now = performance.now();
@@ -3067,12 +3813,20 @@ input[type="range"]{
         tab: S.tab, theme: S.theme, preset: S.preset, mult: S.mult, count: count, detected: S.detected, manualAdj: S.manualAdj,
         phase: S.phase, elapsedMs: elMs, durationMs: S.durationMs, rate: elMs > 500 && count > 0 ? count / (elMs / 1000) : null,
         countdownOn: S.countdownOn, soundOn: S.soundOn,
-        audio: { micOn: S.audio.micOn, thresholdDb: S.audio.thresholdDb, cooldownMs: S.audio.cooldownMs, loHz: S.audio.loHz, hiHz: S.audio.hiHz, calibActive: calib.active, calibAuto: calib.auto, calibSamples: calib.samples.length, totalPeaks: S.audio.totalPeaks },
-        cam: { on: S.cam.on, facing: S.cam.facing, sens: S.cam.sens, cooldownMs: S.cam.cooldownMs, hybrid: S.cam.hybrid, fps: S.cam.fps, roi: Object.assign({}, S.cam.roi), hybridStats: Object.assign({}, S.cam.hybridStats) },
+        audio: { micOn: S.audio.micOn, adaptive: S.audio.adaptive, sens: S.audio.sens, thresholdDb: S.audio.thresholdDb, cooldownMs: S.audio.cooldownMs, loHz: S.audio.loHz, hiHz: S.audio.hiHz, calibActive: calib.active, calibAuto: calib.auto, calibSamples: calib.samples.length, totalPeaks: S.audio.totalPeaks, liveLevelDb: S.audio.liveLevelDb, liveThrDb: (audioDet ? audioDet.curThrDb : null), liveThrActive: !!(audioDet && audioDet.curThrDb != null), levelText: el.audLevelText ? el.audLevelText.textContent : '', modeChip: el.audioModeChip ? el.audioModeChip.textContent : '' },
+        cam: { on: S.cam.on, facing: S.cam.facing, mode: S.cam.mode, sens: S.cam.sens, cooldownMs: S.cam.cooldownMs, hybrid: S.cam.hybrid, fps: S.cam.fps, roi: Object.assign({}, S.cam.roi), hybridStats: Object.assign({}, S.cam.hybridStats) },
         video: {
           loaded: S.video.loaded, name: S.video.name, duration: S.video.duration, fps: S.video.fps, w: S.video.w, h: S.video.h, slow: S.video.slow, source: S.video.source,
           sens: S.video.sens, cooldownMs: S.video.cooldownMs, analyzing: S.video.analyzing, selectedPeak: S.video.selectedPeak, recordId: S.video.recordId,
-          result: res ? { peaks: res.peaks.length, sourceUsed: res.sourceUsed, notes: res.notes.slice(), frames: res.motionSig.length, audioOk: res.audioOk, audioEvents: res.audioEvents.length, motionEvents: res.motionEvents.length, audioThresholdDb: res.audioThresholdDb, peakTimes: res.peaks.map(function (p) { return Math.round(p.tMs); }) } : null,
+          result: res ? {
+            peaks: res.peaks.length, sourceUsed: res.sourceUsed, notes: res.notes.slice(), frames: res.motionTimes ? res.motionTimes.length : 0,
+            audioOk: res.audioOk, audioEvents: res.audioPeakCount || 0, motionEvents: res.motionPeaks ? res.motionPeaks.length : 0,
+            verticalEvents: res.verticalPeaks ? res.verticalPeaks.length : 0, audioThresholdDb: res.audioThresholdDb,
+            signalStrength: res.signalStrength, audioStrength: res.audioStrength, promFrac: res.promFrac,
+            waveLen: res.wave ? res.wave.length : 0, motionStats: res.motionStats ? Object.assign({}, res.motionStats) : null,
+            guide: el.vidGuide ? el.vidGuide.textContent : '',
+            peakTimes: res.peaks.map(function (p) { return Math.round(p.tMs); })
+          } : null,
           currentTime: el.vidVideo ? (el.vidVideo.currentTime || 0) : 0
         },
         records: R.items.length, storage: R.storage ? 'localStorage' : 'memory',
