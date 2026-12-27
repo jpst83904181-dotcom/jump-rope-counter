@@ -1,6 +1,6 @@
 /* 줄넘기 자동 계수기 — Service Worker (앱 셸 오프라인 캐시)
  * 같은 출처(앱 폴더)의 정적 파일만 캐시합니다. 사용자 영상·음성·음악은 캐시하거나 전송하지 않습니다. */
-const CACHE = 'jump-rope-counter-v2';
+const CACHE = 'jump-rope-counter-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (event) {
