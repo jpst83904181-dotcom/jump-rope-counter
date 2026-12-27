@@ -481,6 +481,37 @@ input[type="range"]{
   color:var(--text); font-weight:700; font-size:12.5px;
 }
 .guide-line.warn{border-color:rgba(251,191,36,.5); background:var(--soft-warn)}
+
+/* ===== v3: 발목 추적 · 비프음 구간 ===== */
+.ankle-overlay{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; display:block}
+.engine-row{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.engine-btn{display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:64px; padding:8px 12px; border-radius:14px; border:1px solid var(--line-2); background:var(--panel-2); color:var(--text); font-size:15px; font-weight:800; text-align:left; line-height:1.25}
+.engine-btn small{font-size:11.5px; font-weight:600; color:var(--muted)}
+.engine-btn:hover{background:var(--panel-3)}
+.engine-btn.active{background:var(--soft-a); border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset}
+.engine-btn.active small{color:var(--accent)}
+.step-mode-row{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.step-mode-btn{display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px; min-height:68px; padding:8px 12px; border-radius:14px; border:1px solid var(--line-2); background:var(--panel-2); color:var(--text); font-size:16px; font-weight:800; text-align:left; line-height:1.25}
+.step-mode-btn small{font-size:11.5px; font-weight:600; color:var(--muted)}
+.step-mode-btn:hover{background:var(--panel-3)}
+.step-mode-btn.active{background:var(--soft-m); border-color:var(--mint); box-shadow:0 0 0 1px var(--mint) inset}
+.step-mode-btn.active small{color:var(--mint)}
+.ankle-panel{display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:14px; background:var(--panel-2); padding:10px 12px 12px}
+.beep-box{display:flex; flex-direction:column; gap:8px; border:1px solid var(--line); border-radius:14px; background:var(--panel-2); padding:10px 12px 12px}
+.beep-status-row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.beep-badge{white-space:normal; line-height:1.4; text-align:left}
+.beep-fine{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.beep-fine input{width:96px}
+.seg-toggle{min-height:44px; padding:0 6px; border:1px solid var(--line-2); border-radius:12px; background:var(--panel-2)}
+.seg-toggle span{font-size:13px; font-weight:700}
+.graph-legend .lg-ankle{color:var(--mint)}
+.graph-legend .lg-beep{color:var(--amber)}
+@media (max-width:420px){
+  .engine-btn, .step-mode-btn{font-size:14px; padding:8px 10px}
+  .step-mode-btn{font-size:15px}
+}
+/* 긴 파일명이 모바일 가로 넘침을 만들지 않도록 메타 칩은 줄바꿈 허용 */
+#vidMeta{white-space:normal; overflow-wrap:anywhere; max-width:100%; text-align:left; line-height:1.35}
 </style>
 </head>
 <body>
@@ -674,13 +705,27 @@ input[type="range"]{
           <select id="camMode">
             <option value="energy" selected>움직임 에너지 (자동 · 추천)</option>
             <option value="vertical">수직 이동 (정밀)</option>
+            <option value="ankle">🎯 AI 발목 추적 (실험)</option>
           </select>
         </label>
         <span class="hint">구보·스피드처럼 빠른 뛰기는 <b>에너지 자동</b>이 안정적이에요.</span>
       </div>
+      <div class="ankle-panel" id="camAnklePanel" hidden>
+        <div class="field-label">스텝 모드 (AI 발목 추적)</div>
+        <div class="step-mode-row" id="camAnkleModeRow" role="group" aria-label="카메라 발목 추적 스텝 모드">
+          <button class="step-mode-btn active" data-ankle-mode="both" type="button">🦶 양발 모드<small>양쪽 발목(27+28)</small></button>
+          <button class="step-mode-btn" data-ankle-mode="right" type="button">🏃 번갈아뛰기<small>오른발목(28)만</small></button>
+        </div>
+        <div class="ctrl-row">
+          <button id="camAnkleFootSwap" class="ghost-btn" type="button" disabled>🔄 반대발(27)로 바꾸기</button>
+          <span class="status-chip" id="camAnkleAiStatus" data-state="off">AI 모델 대기</span>
+        </div>
+        <p class="hint">실험 기능 — 카메라 화면 위에 발목 스켈레톤이 표시됩니다. 전신이 보이게 두고, 모델을 불러오지 못하면 자동으로 <b>움직임 에너지</b>로 돌아갑니다.</p>
+      </div>
 
       <div class="video-wrap" id="camWrap">
         <video id="camVideo" playsinline muted autoplay></video>
+        <canvas id="camAnkleOverlay" class="ankle-overlay" aria-label="카메라 발목 추적 오버레이"></canvas>
         <div class="roi" id="camRoi" hidden>
           <span class="roi-label">측정 영역</span>
           <span class="roi-handle" id="camRoiHandle"></span>
@@ -735,7 +780,7 @@ input[type="range"]{
     <section id="tab-video" class="tab-panel card" role="tabpanel" aria-label="영상 파일 분석">
       <div class="panel-head">
         <h2>📹 영상 파일 분석</h2>
-        <p class="panel-desc">MP4 · MOV · WebM 파일을 프레임 단위로 분석합니다. 60fps·슬로모션 촬영본도 OK! 기본은 <b>영상 모션(자동)</b> — 민감도·쿨다운·분석 소스를 바꾸면 다시 스캔하지 않고 즉시 다시 계산해요. 파일은 기기 밖으로 나가지 않습니다.</p>
+        <p class="panel-desc">MP4 · MOV · WebM 파일을 프레임 단위로 분석합니다. 기본은 <b>🎯 AI 발목 추적</b> — 양쪽 발목(27·28)의 착지 궤적을 MediaPipe로 추적하고, 영상의 <b>비프음 시작~종료 구간</b>만 자동으로 잘라 셉니다. 민감도·쿨다운·스텝 모드를 바꾸면 다시 스캔하지 않고 즉시 다시 계산해요. 파일은 기기 밖으로 나가지 않습니다.</p>
       </div>
       <div class="file-row">
         <input type="file" id="vidFile" accept="video/*" aria-label="분석할 영상 파일 선택">
@@ -744,6 +789,7 @@ input[type="range"]{
 
       <div class="video-wrap" id="vidWrap">
         <video id="vidVideo" playsinline muted preload="auto"></video>
+        <canvas id="vidAnkleOverlay" class="ankle-overlay" aria-label="발목 추적 스켈레톤 오버레이"></canvas>
         <div class="roi" id="vidRoi" hidden>
           <span class="roi-label">측정 영역</span>
           <span class="roi-handle" id="vidRoiHandle"></span>
@@ -755,16 +801,56 @@ input[type="range"]{
         <button id="vidPlayBtn" class="ghost-btn" type="button" disabled>▶ 재생</button>
         <span class="status-chip mono" id="vidTime">0:00.0 / 0:00.0</span>
         <span class="status-chip mono" id="vidFps">— fps</span>
+        <label class="check-row seg-toggle"><input type="checkbox" id="chkPlaySegment"><span>구간만 재생</span></label>
+      </div>
+
+      <div class="beep-box" id="beepBox">
+        <div class="field-label">🔔 비프음 구간 자동 컷 — 시작 비프음 ~ 종료 비프음 사이의 점프만 카운트</div>
+        <div class="chip-row" id="beepPresetRow" role="group" aria-label="비프음 구간 프리셋">
+          <button class="chip beep-preset active" data-beep="auto" type="button">범용 비프음 (자동)</button>
+          <button class="chip beep-preset" data-beep="srss30" type="button">SRSS 30초</button>
+          <button class="chip beep-preset" data-beep="three" type="button">3분 뛰기</button>
+          <button class="chip beep-preset" data-beep="full" type="button">전체 영상</button>
+        </div>
+        <div class="beep-status-row">
+          <span class="status-chip mono beep-badge" id="beepStatus" data-state="off">영상을 불러오면 비프음을 자동으로 찾아요</span>
+          <button id="beepRescanBtn" class="ghost-btn" type="button" disabled>🔍 다시 찾기</button>
+        </div>
+        <div class="beep-fine" id="beepFine" hidden>
+          <label class="mini-field">시작(초) <input type="number" id="beepStart" min="0" step="0.01" inputmode="decimal" aria-label="비프음 시작 시각(초)"></label>
+          <label class="mini-field">종료(초) <input type="number" id="beepEnd" min="0" step="0.01" inputmode="decimal" aria-label="비프음 종료 시각(초)"></label>
+          <span class="hint inline" id="beepFineInfo"></span>
+        </div>
       </div>
 
       <div class="graph-wrap">
         <canvas id="vidTimeline" class="graph timeline" height="176" aria-label="영상 분석 타임라인 그래프"></canvas>
         <div class="graph-legend">
-          <span class="lg-wave">━ 감지 신호 (정규화 / 수직 이동)</span><span class="lg-audio">━ 오디오 음압</span><span class="lg-peak">● 피크 (세어지는 지점)</span><span style="color:var(--text)">│ 재생 위치</span>
+          <span class="lg-wave">━ 감지 신호 (정규화 / 수직 이동)</span><span class="lg-ankle">━ 발목 y 파형</span><span class="lg-audio">━ 오디오 음압</span><span class="lg-beep">▮ 비프음 구간</span><span class="lg-peak">● 피크 (세어지는 지점)</span><span style="color:var(--text)">│ 재생 위치</span>
           <span class="graph-live" id="vidCountInfo">피크 0개</span>
         </div>
       </div>
       <p class="hint guide-line" id="vidGuide" hidden></p>
+
+      <div class="field">
+        <div class="field-label">분석 엔진</div>
+        <div class="engine-row" id="vidEngineRow" role="group" aria-label="영상 분석 엔진">
+          <button class="engine-btn active" data-engine="ankle" type="button" aria-pressed="true">🎯 AI 발목 추적<small>MediaPipe · 추천</small></button>
+          <button class="engine-btn" data-engine="motion" type="button" aria-pressed="false">⚡ 영상 모션 (자동)<small>오프라인 · 기존</small></button>
+        </div>
+      </div>
+      <div class="ankle-panel" id="anklePanel">
+        <div class="field-label">스텝 모드</div>
+        <div class="step-mode-row" id="ankleModeRow" role="group" aria-label="발목 추적 스텝 모드">
+          <button class="step-mode-btn active" data-ankle-mode="both" type="button">🦶 양발 모드<small>양쪽 발목(27+28) 모두 세기</small></button>
+          <button class="step-mode-btn" data-ankle-mode="right" type="button">🏃 번갈아뛰기<small>오른발목(28)만 단독 추적</small></button>
+        </div>
+        <div class="ctrl-row">
+          <button id="ankleFootSwap" class="ghost-btn" type="button" disabled>🔄 반대발(27)로 바꾸기</button>
+          <span class="status-chip" id="ankleAiStatus" data-state="off">AI 모델 대기</span>
+        </div>
+        <p class="hint" id="ankleHint">양쪽 발목(27 왼발 + 28 오른발)의 착지 피크를 모두 세요 — 같은 순간에 두 발이 착지하면 1개로 합칩니다.</p>
+      </div>
 
       <div class="ctrl-row">
         <label class="mini-field">슬로모 배속
@@ -775,7 +861,7 @@ input[type="range"]{
             <option value="8">8x 슬로모</option>
           </select>
         </label>
-        <label class="mini-field">분석 소스
+        <label class="mini-field" id="vidSourceWrap" hidden>모션 방식
           <select id="vidSource">
             <option value="motion" selected>영상 모션 (자동 · 추천)</option>
             <option value="vertical">수직 이동 (정밀)</option>
@@ -951,7 +1037,9 @@ input[type="range"]{
     <ol class="help-list">
       <li><b>🎙️ 소리 모드</b> — 마이크를 켜면 <b>자동 임계(적응형)</b>로 최근 4초 소리 범위에 맞춰 기준을 스스로 정합니다(기본 150–6000 Hz, 민감도 6). 화면의 <b>현재 음량 / 감지 기준</b>을 보며 민감도를 조절하세요. 고정 임계값은 고급에서 자동 임계를 끄거나 <b>주변 소음 측정(3초)</b>으로 맞춥니다. 빠른 구보·스피드(양발 약 6개/초)는 쿨다운 <b>구보·고속 110ms</b> 또는 <b>초고속 85ms</b>, 오른발 기준(×1)·양발 환산(×2)은 배수 버튼으로 고르세요.</li>
       <li><b>📷 카메라 모드</b> — 카메라를 켜고 <b>측정 영역</b>을 사람에 맞게 배치(발밑/상체/전체 또는 직접 드래그). 기본 <b>움직임 에너지(자동)</b>는 최근 5초 기준으로 민감도를 스스로 맞춰 원거리·구보·저조도에서도 안정적입니다. 시끄러운 체육관에서는 <b>하이브리드</b>를 켜면 소리와 카메라가 ±90ms 안에 함께 잡힐 때만 셉니다.</li>
-      <li><b>📹 영상 분석</b> — 촬영한 영상을 고르고 <b>자동 분석 시작</b>. 기본은 <b>영상 모션(자동)</b>이며, 민감도·쿨다운·분석 소스(수직 이동 / 오디오 / 하이브리드)를 바꾸면 <b>다시 스캔하지 않고 즉시</b> 피크가 다시 계산됩니다. 구보 영상은 기본 220ms(오른발 기준 → 양발은 ×2) 또는 <b>초고속 85ms</b>(양발 한 번에)를 사용해 보세요. 슬로모션 촬영본은 배속(2x/4x/8x)을 고르면 실제 시간으로 환산합니다. 분석 후 타임라인의 빨간 점을 눌러 잘못 잡힌 피크를 지우거나 <b>＋1 수동 추가</b>로 보정하세요.</li>
+      <li><b>📹 영상 분석</b> — 촬영한 영상을 고르고 <b>자동 분석 시작</b>. 기본 엔진은 <b>🎯 AI 발목 추적</b>(MediaPipe Pose)이며, <b>⚡ 영상 모션(자동)</b>과 나란히 전환할 수 있습니다. 민감도·쿨다운·스텝 모드·모션 방식을 바꾸면 <b>다시 스캔하지 않고 즉시</b> 피크가 다시 계산됩니다. 슬로모션 촬영본은 배속(2x/4x/8x)을 고르면 실제 시간으로 환산합니다. 분석 후 타임라인의 빨간 점을 눌러 잘못 잡힌 피크를 지우거나 <b>＋1 수동 추가</b>로 보정하세요.</li>
+      <li><b>🎯 AI 발목 추적</b> — 발목(<b>27=왼발, 28=오른발</b>)의 수직 궤적에서 착지 피크를 셉니다. <b>양발 모드</b>는 양쪽 발목 착지를 모두(동시 착지는 1개로 합침), <b>번갈아뛰기</b>는 <b>오른발목(28)만</b> 단독 추적합니다. 거울·촬영 각도로 발이 바뀌면 <b>[반대발(27)로 바꾸기]</b>를 누르세요. 모델은 AI 엔진을 쓸 때만 내려받고(인터넷 필요), 오프라인·차단 시에는 <b>영상 모션(자동)</b>으로 자동 대체됩니다. 카메라 탭의 감지 방식에서도 <b>AI 발목 추적(실험)</b>을 고를 수 있어요.</li>
+      <li><b>🔔 비프음 구간 자동 컷</b> — 영상을 불러오면 오디오에서 순음 비프음을 찾아 <b>시작 비프음 ~ 종료 비프음</b> 사이의 점프만 셉니다. <b>SRSS 30초</b>(약 577Hz · 30초 간격) · <b>3분 뛰기</b>(약 464Hz · 180초 간격) · <b>범용 비프음(자동)</b>(350~4800Hz 임의 순음) 프리셋이 있고, 시작·종료 초를 직접 고치거나 <b>[구간만 재생]</b>으로 그 구간만 돌려 볼 수 있어요. 비프음이 없으면 <b>전체 구간</b>을 사용합니다.</li>
       <li><b>종목·배수</b> — 스피드 30초 / 스피드 3분 / 지구력 3분은 3·2·1 카운트다운 뒤 타이머가 돌고, 시간이 끝나면 종료 버저와 함께 자동 저장됩니다. 스피드 구보는 오른발 기준 <b>×1</b>, 양발(각 발) 기준은 <b>×2</b>로 환산해요.</li>
       <li><b>🎵 음악</b> — 음악 파일을 추가해 두면 <b>계수 시작과 함께 자동 재생</b>할 수 있어요. 배속(0.75~1.5x)과 시작 오프셋으로 BPM 연습에 맞춰 보세요. 소리 모드에서는 이어폰을 권장합니다.</li>
       <li><b>🔒 개인정보</b> — 마이크·카메라·영상·음악은 모두 이 기기(브라우저) 안에서만 처리되고 서버로 전송되지 않습니다. 인터넷 없이도 동작하며, 홈 화면에 설치(PWA)할 수 있어요.</li>
@@ -1847,6 +1935,517 @@ input[type="range"]{
     return clamp(0.24 * Math.pow(10, -0.11 * (clamp(sens, 1, 10) - 1)), 0.015, 0.35);
   }
 
+  // ============================================================ v3: FFT + 비프음(순음) 구간 자동 탐지
+  // 512창 / 10ms 홉 STFT → 순음 후보 run(주파수 안정·tonality·지속시간) → 협대역(Goertzel 유사 슬라이딩 DFT)으로
+  // 정확한 beep 시작/종료 시각과 쌍 검증. 프리셋: srss30(~577Hz, 30초) · three(~464Hz, 180초) · auto(350~4800Hz 임의 순음)
+  const _fftCache = {};
+  function fftTables(n) {
+    if (_fftCache[n]) return _fftCache[n];
+    const rev = new Uint16Array(n);
+    const bits = Math.round(Math.log(n) / Math.LN2);
+    for (let i = 0; i < n; i++) { let r = 0, v = i; for (let b = 0; b < bits; b++) { r = (r << 1) | (v & 1); v >>= 1; } rev[i] = r; }
+    const cos = new Float64Array(n >> 1), sin = new Float64Array(n >> 1);
+    for (let i = 0; i < (n >> 1); i++) { cos[i] = Math.cos(-2 * Math.PI * i / n); sin[i] = Math.sin(-2 * Math.PI * i / n); }
+    _fftCache[n] = { rev: rev, cos: cos, sin: sin };
+    return _fftCache[n];
+  }
+  /** 제자리 2의 거듭제곱 radix-2 FFT */
+  function fftRadix2(re, im) {
+    const n = re.length, tb = fftTables(n), rev = tb.rev, cos = tb.cos, sin = tb.sin;
+    for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let i = 0; i < n; i += size) {
+        for (let j = 0, k = 0; j < half; j++, k += step) {
+          const c = cos[k], s = sin[k], a = i + j, b = a + half;
+          const br = re[b], bi = im[b];
+          const tr = br * c - bi * s, ti = br * s + bi * c;
+          re[b] = re[a] - tr; im[b] = im[a] - ti;
+          re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+  function medianOf(arr) {
+    const a = Array.prototype.slice.call(arr).sort(function (x, y) { return x - y; });
+    const n = a.length; if (!n) return 0;
+    return n % 2 ? a[n >> 1] : 0.5 * (a[(n >> 1) - 1] + a[n >> 1]);
+  }
+
+  /**
+   * 순음 후보 스캔 (STFT): 각 프레임(512창, 10ms 홉)에서 350~4800 Hz 최대 피크의 주파수·tonality·진폭
+   * @returns {{times:Float32Array, freq:Float32Array, ton:Float32Array, amp:Float32Array, dtMs:number, win:number, sr:number, frameCount:number}}
+   */
+  function scanToneFrames(samples, sr, opts) {
+    const o = opts || {};
+    const win = o.win || 512, hopMs = o.hopMs || 10;
+    const hop = Math.max(1, Math.round(sr * hopMs / 1000));
+    const fmin = o.fmin != null ? o.fmin : 350, fmax = o.fmax != null ? o.fmax : 4800;
+    const n = samples.length;
+    const nf = Math.max(0, Math.floor((n - win) / hop) + 1);
+    const hw = new Float64Array(win);
+    for (let i = 0; i < win; i++) hw[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1));
+    const half = win >> 1;
+    const kmin = Math.max(2, Math.floor(fmin * win / sr));
+    const kmax = Math.min(half - 3, Math.ceil(fmax * win / sr));
+    const re = new Float64Array(win), im = new Float64Array(win), mag2 = new Float64Array(half);
+    const times = new Float32Array(nf), freq = new Float32Array(nf), ton = new Float32Array(nf), amp = new Float32Array(nf);
+    const dtMs = hop * 1000 / sr;
+    for (let i = 0; i < nf; i++) {
+      const a = i * hop;
+      for (let j = 0; j < win; j++) { re[j] = samples[a + j] * hw[j]; im[j] = 0; }
+      fftRadix2(re, im);
+      let tot = 0;
+      for (let k = 2; k < half - 1; k++) { const p = re[k] * re[k] + im[k] * im[k]; mag2[k] = p; tot += p; }
+      times[i] = (a + win / 2) / sr;
+      if (tot <= 1e-12) continue;
+      let bk = -1, bv = -1;
+      for (let k = kmin; k <= kmax; k++) { const p = mag2[k]; if (p > bv) { bv = p; bk = k; } }
+      if (bk <= kmin || bk >= kmax) continue;
+      const m0 = Math.sqrt(mag2[bk - 1]), m1 = Math.sqrt(mag2[bk]), m2 = Math.sqrt(mag2[bk + 1]);
+      const a0 = Math.log(m0 + 1e-12), a1 = Math.log(m1 + 1e-12), a2 = Math.log(m2 + 1e-12);
+      const den = a0 - 2 * a1 + a2;
+      let d = Math.abs(den) > 1e-12 ? 0.5 * (a0 - a2) / den : 0;
+      if (d > 0.5) d = 0.5; else if (d < -0.5) d = -0.5;
+      freq[i] = (bk + d) * sr / win;
+      let pk = 0; for (let k = bk - 2; k <= bk + 2; k++) pk += mag2[k];
+      ton[i] = pk / tot;
+      amp[i] = m1 / (win / 4);
+    }
+    return { times: times, freq: freq, ton: ton, amp: amp, dtMs: dtMs, win: win, sr: sr, hop: hop, frameCount: nf };
+  }
+
+  /** 스캔 결과에서 순음 후보 run 추출 (주파수 안정도 fcv 포함) */
+  function candidateToneRuns(scan, opts) {
+    const o = opts || {};
+    const tonMin = o.tonMin != null ? o.tonMin : 0.30;
+    const ampMin = o.ampMin != null ? o.ampMin : 0.004;
+    const freqTol = o.freqTol != null ? o.freqTol : 0.025;
+    const minDur = o.minDur != null ? o.minDur : 0.14;
+    const maxDur = o.maxDur != null ? o.maxDur : 0.9;
+    const T = scan.times, F = scan.freq, TN = scan.ton, AM = scan.amp;
+    const dt = scan.dtMs / 1000;
+    const runs = [];
+    let cur = null;
+    const flush = function () {
+      if (!cur) return;
+      const dur = cur.t1 - cur.t0 + dt;
+      if (dur >= minDur && dur <= maxDur) {
+        const med = medianOf(cur.f);
+        let mean = 0; for (let i = 0; i < cur.f.length; i++) mean += cur.f[i]; mean /= cur.f.length;
+        let v = 0; for (let i = 0; i < cur.f.length; i++) v += (cur.f[i] - mean) * (cur.f[i] - mean);
+        runs.push({
+          t0: cur.t0 - dt / 2, t1: cur.t1 + dt / 2, dur: dur, f: med,
+          fcv: Math.sqrt(v / cur.f.length) / (mean + 1e-9),
+          ton: medianOf(cur.ton), amp: medianOf(cur.amp), frames: cur.f.length
+        });
+      }
+      cur = null;
+    };
+    for (let i = 0; i < T.length; i++) {
+      let ok = TN[i] >= tonMin && AM[i] >= ampMin && F[i] > 0;
+      if (ok && cur) { const med = medianOf(cur.f); if (Math.abs(F[i] - med) / med > freqTol) ok = false; }
+      if (ok) {
+        if (!cur) cur = { t0: T[i], t1: T[i], f: [F[i]], ton: [TN[i]], amp: [AM[i]] };
+        else { cur.t1 = T[i]; cur.f.push(F[i]); cur.ton.push(TN[i]); cur.amp.push(AM[i]); }
+      } else flush();
+    }
+    flush();
+    return runs;
+  }
+
+  /**
+   * 협대역 진폭 포락선 (f0 순음 성분만): 20ms 창 / 2ms 홉 슬라이딩 DFT → 임계 이상 구간을 세그먼트로.
+   * @returns {Array<{on:number,off:number,dur:number,peak:number}>}  (초 단위)
+   */
+  function narrowbandSegments(samples, sr, f0, opts) {
+    const o = opts || {};
+    const winMs = o.winMs != null ? o.winMs : 20, hopMs = o.hopMs != null ? o.hopMs : 2;
+    const W = Math.max(16, Math.round(sr * winMs / 1000));
+    const hop = Math.max(1, Math.round(sr * hopMs / 1000));
+    const n = samples.length;
+    if (n < W) return [];
+    const m = Math.floor((n - W) / hop) + 1;
+    const kr = new Float64Array(W), ki = new Float64Array(W);
+    let wsum = 0;
+    for (let k = 0; k < W; k++) {
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / (W - 1));
+      wsum += w;
+      const ph = -2 * Math.PI * f0 * k / sr;
+      kr[k] = Math.cos(ph) * w; ki[k] = Math.sin(ph) * w;
+    }
+    const norm = 2 / wsum;
+    const env = new Float32Array(m);
+    let pk = 0;
+    for (let i = 0; i < m; i++) {
+      const a = i * hop; let re = 0, im = 0;
+      for (let k = 0; k < W; k++) { const x = samples[a + k]; re += x * kr[k]; im += x * ki[k]; }
+      const e = Math.sqrt(re * re + im * im) * norm;
+      env[i] = e; if (e > pk) pk = e;
+    }
+    const absMin = o.absMin != null ? o.absMin : 0.006;
+    if (pk < absMin) return [];
+    const thr = Math.max(absMin, (o.rel != null ? o.rel : 0.2) * pk);
+    const raw = [];
+    let s = -1;
+    for (let i = 0; i < m; i++) {
+      if (env[i] >= thr) { if (s < 0) s = i; }
+      else if (s >= 0) { raw.push([s, i - 1]); s = -1; }
+    }
+    if (s >= 0) raw.push([s, m - 1]);
+    const segs = [];
+    for (let j = 0; j < raw.length; j++) {
+      const a = raw[j][0], b = raw[j][1];
+      let p = 0; for (let i = a; i <= b; i++) if (env[i] > p) p = env[i];
+      segs.push({ on: (a * hop + W / 2) / sr, off: (b * hop + W / 2) / sr, peak: p });
+    }
+    const merged = [];
+    for (let j = 0; j < segs.length; j++) {
+      const g = segs[j];
+      if (merged.length && g.on - merged[merged.length - 1].off < 0.03) {
+        const L = merged[merged.length - 1]; L.off = g.off; if (g.peak > L.peak) L.peak = g.peak;
+      } else merged.push({ on: g.on, off: g.off, peak: g.peak });
+    }
+    for (let j = 0; j < merged.length; j++) merged[j].dur = merged[j].off - merged[j].on;
+    return merged;
+  }
+
+  /** 세그먼트 경계를 8ms 창/1ms 홉으로 정밀화 (임계 20% 교차점) */
+  function refineToneEdge(samples, sr, f0, on, off) {
+    const W = Math.max(8, Math.round(sr * 0.008)), hop = Math.max(1, Math.round(sr * 0.001));
+    const a0 = Math.max(0, Math.round((on - 0.06) * sr)), b0 = Math.min(samples.length, Math.round((off + 0.06) * sr));
+    const sub = samples.subarray(a0, b0);
+    if (sub.length < W) return { on: on, off: off };
+    const kr = new Float64Array(W), ki = new Float64Array(W); let ws = 0;
+    for (let k = 0; k < W; k++) {
+      const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / (W - 1)); ws += w;
+      const ph = -2 * Math.PI * f0 * k / sr; kr[k] = Math.cos(ph) * w; ki[k] = Math.sin(ph) * w;
+    }
+    const m = Math.floor((sub.length - W) / hop) + 1;
+    const env = new Float32Array(m); let pk = 0;
+    for (let i = 0; i < m; i++) {
+      const a = i * hop; let re = 0, im = 0;
+      for (let k = 0; k < W; k++) { const x = sub[a + k]; re += x * kr[k]; im += x * ki[k]; }
+      const e = Math.sqrt(re * re + im * im) * (2 / ws); env[i] = e; if (e > pk) pk = e;
+    }
+    if (pk <= 1e-9) return { on: on, off: off };
+    const thr = 0.2 * pk;
+    let i0 = -1, i1 = -1;
+    for (let i = 0; i < m; i++) if (env[i] >= thr) { if (i0 < 0) i0 = i; i1 = i; }
+    if (i0 < 0) return { on: on, off: off };
+    return { on: a0 / sr + (i0 * hop + W / 2) / sr, off: a0 / sr + (i1 * hop + W / 2) / sr };
+  }
+
+  const BEEP_PRESETS = {
+    srss30: { fmin: 480, fmax: 720, fref: 577, gap: 30.0, dmin: 0.18, dmax: 0.65, label: 'SRSS 30초' },
+    three: { fmin: 380, fmax: 560, fref: 464, gap: 180.0, dmin: 0.18, dmax: 0.65, label: '3분 뛰기' },
+    auto: { fmin: 350, fmax: 4800, fref: null, gap: null, dmin: 0.14, dmax: 0.75, label: '범용 비프음 (자동)' }
+  };
+
+  /**
+   * 비프음 시작~종료 구간 자동 탐지
+   * @param {Float32Array} samples mono
+   * @param {number} sr
+   * @param {'srss30'|'three'|'auto'} preset
+   * @param {{scan?:object, maxGroups?:number}} opts  scan: 미리 계산한 scanToneFrames 결과(캐시)
+   * @returns {{ok:boolean, preset:string, start:number, end:number, startOff:number, endOff:number, gap:number, freq:number, ton:number, fcv:number, peakA:number, peakB:number, score:number, reason?:string}}
+   */
+  function detectBeepRange(samples, sr, preset, opts) {
+    const o = opts || {};
+    const key = BEEP_PRESETS[preset] ? preset : 'auto';
+    const P = BEEP_PRESETS[key];
+    const scan = o.scan || scanToneFrames(samples, sr, { fmin: 350, fmax: 4800 });
+    const runs = candidateToneRuns(scan, { minDur: P.dmin, maxDur: 0.9 })
+      .filter(function (r) { return r.fcv <= 0.02 && r.f >= P.fmin && r.f <= P.fmax; });
+    if (!runs.length) return { ok: false, preset: key, reason: 'no-tone-runs', runs: 0 };
+    // 같은 주파수(±1.2%)끼리 묶기
+    const groups = [];
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i]; let hit = null;
+      for (let j = 0; j < groups.length; j++) if (Math.abs(r.f - groups[j].f) / groups[j].f <= 0.012) { hit = groups[j]; break; }
+      if (hit) { hit.runs.push(r); hit.f = medianOf(hit.runs.map(function (q) { return q.f; })); }
+      else groups.push({ f: r.f, runs: [r] });
+    }
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[i]; let s = 0;
+      for (let j = 0; j < g.runs.length; j++) s += g.runs[j].ton * g.runs[j].amp * Math.min(1, g.runs[j].dur / 0.25);
+      g.strength = s;
+    }
+    groups.sort(function (a, b) { return b.strength - a.strength; });
+    const maxGroups = o.maxGroups != null ? o.maxGroups : (key === 'auto' ? 6 : 8);
+    let best = null;
+    for (let gi = 0; gi < Math.min(groups.length, maxGroups); gi++) {
+      const g = groups[gi];
+      const all = narrowbandSegments(samples, sr, g.f, { winMs: 20, hopMs: 2 });
+      let segs = all.filter(function (s) { return s.dur >= P.dmin && s.dur <= P.dmax; });
+      if (segs.length < 2) continue;
+      let pkmax = 0; for (let i = 0; i < segs.length; i++) if (segs[i].peak > pkmax) pkmax = segs[i].peak;
+      segs = segs.filter(function (s) { return s.peak >= Math.max(0.008, 0.3 * pkmax); });
+      if (segs.length < 2) continue;
+      let ton = 0, fcv = 1; for (let i = 0; i < g.runs.length; i++) { ton += g.runs[i].ton / g.runs.length; if (g.runs[i].fcv < fcv) fcv = g.runs[i].fcv; }
+      for (let i = 0; i < segs.length; i++) {
+        for (let j = i + 1; j < segs.length; j++) {
+          const a = segs[i], b = segs[j];
+          const gap = b.on - a.on;
+          if (gap < 3.0) continue;
+          const symm = Math.min(a.peak, b.peak) / (Math.max(a.peak, b.peak) + 1e-9);
+          if (symm < 0.35) continue;
+          let score;
+          if (P.gap != null) {
+            const gd = Math.abs(gap - P.gap);
+            if (gd > 1.0) continue;
+            score = (a.peak + b.peak) * ton * (1 - gd * 3) * symm * (1 - Math.min(1, fcv * 50)) * (1 - Math.abs(g.f - P.fref) / P.fref);
+          } else {
+            // 대회에서 흔한 구간(15·30·60·90·180·300초 등)에 가까울수록 가점 — 임의 길이 음악 노트 쌍 억제
+            let rmin = 9; const typical = [10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600];
+            for (let ti = 0; ti < typical.length; ti++) { const dv = Math.abs(gap - typical[ti]); if (dv < rmin) rmin = dv; }
+            const rf = rmin <= 0.12 ? 1.0 : 0.2;
+            score = (a.peak + b.peak) * ton * symm * rf * (1 - Math.min(1, fcv * 50));
+          }
+          if (!best || score > best.score) {
+            best = { score: score, freq: g.f, start: a.on, startOff: a.off, end: b.on, endOff: b.off, peakA: a.peak, peakB: b.peak, ton: ton, fcv: fcv };
+          }
+        }
+      }
+    }
+    if (!best) return { ok: false, preset: key, reason: 'no-pair', runs: runs.length };
+    const sr1 = refineToneEdge(samples, sr, best.freq, best.start, best.startOff);
+    const er1 = refineToneEdge(samples, sr, best.freq, best.end, best.endOff);
+    return {
+      ok: true, preset: key, start: sr1.on, startOff: sr1.off, end: er1.on, endOff: er1.off,
+      gap: er1.on - sr1.on, freq: best.freq, ton: best.ton, fcv: best.fcv,
+      peakA: best.peakA, peakB: best.peakB, score: best.score, runs: runs.length
+    };
+  }
+
+  // ============================================================ v3: 발목(ankle) 궤적 추적 카운트
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  /** 민감도 1(둔감) ~ 10(민감) → 정규화(0~1) 파형의 prominence 비율 */
+  function anklePromFracFromSens(sens) {
+    return clamp(0.30 * Math.pow(10, -0.075 * (clamp(sens, 1, 10) - 1)), 0.04, 0.85);
+  }
+  /** y 배열의 결측(NaN/0 이하) 선형 보간 + 긴 결측 구간 비활성 표시 */
+  function fillAnkleSeries(times, y, maxGapMs) {
+    const n = y.length;
+    const out = new Float64Array(n), active = new Uint8Array(n);
+    const valid = new Uint8Array(n);
+    let prev = -1;
+    for (let i = 0; i < n; i++) { const v = y[i]; if (isNum(v) && v > 0) { valid[i] = 1; } }
+    prev = -1;
+    for (let i = 0; i <= n; i++) {
+      if (i < n && valid[i]) {
+        if (prev < 0) { for (let j = 0; j < i; j++) { out[j] = y[i]; } }
+        else if (i > prev + 1) {
+          const gapMs = times[i] - times[prev];
+          const ok = gapMs <= maxGapMs;
+          for (let j = prev + 1; j < i; j++) {
+            const f = (times[j] - times[prev]) / (gapMs || 1);
+            out[j] = out[prev] + (y[i] - out[prev]) * f;
+            if (ok) active[j] = 1;
+          }
+        }
+        out[i] = y[i]; active[i] = 1; prev = i;
+      }
+    }
+    if (prev >= 0 && prev < n - 1) { for (let j = prev + 1; j < n; j++) out[j] = out[prev]; }
+    return { y: out, active: active, valid: valid };
+  }
+  /**
+   * 한쪽 발목 y 궤적 → 착지(최저점, y 최대) 피크 검출
+   *  1) 중심 이동평균(기본 450ms) 차감으로 느린 드리프트 제거
+   *  2) 로컬 p10~p90(기본 2.5초 창)으로 0~1 정규화
+   *  3) 지그재그 히스테리시스(PeakStream과 동일 원리)로 피크 + 쿨다운
+   */
+  function detectAnklePeaks(times, yArr, opts) {
+    const o = opts || {};
+    const n = times.length;
+    const promFrac = anklePromFracFromSens(o.sens != null ? o.sens : 6);
+    const res = { peaks: [], norm: new Float32Array(n), promFrac: promFrac, dtMs: 33.3, activeFrac: 0, validFrac: 0, spanMedian: 0 };
+    if (n < 10) return res;
+    const diffs = [];
+    for (let i = 1; i < n; i++) { const d = times[i] - times[i - 1]; if (d > 0.1) diffs.push(d); }
+    diffs.sort(function (a, b) { return a - b; });
+    const dtMs = diffs.length ? diffs[diffs.length >> 1] : 33.3;
+    res.dtMs = dtMs;
+    const maxGapMs = o.maxGapMs != null ? o.maxGapMs : 700;
+    const filled = fillAnkleSeries(times, yArr, maxGapMs);
+    let vc = 0; for (let i = 0; i < n; i++) vc += filled.valid[i];
+    res.validFrac = vc / n;
+    if (vc < 8) return res;
+    const detrendMs = o.detrendMs != null ? o.detrendMs : 450;
+    let k = Math.max(3, Math.round(detrendMs / dtMs)); if (k % 2 === 0) k += 1;
+    const trend = smoothCentered(filled.y, k);
+    const d = new Float32Array(n);
+    for (let i = 0; i < n; i++) d[i] = filled.y[i] - trend[i];
+    const winMs = o.windowMs != null ? o.windowMs : 2500;
+    const st = slidingStats(d, dtMs, winMs, 10, 90, 200);
+    const minSpan = o.minSpan != null ? o.minSpan : 0.0008;
+    const norm = res.norm;
+    let act = 0; const spans = [];
+    for (let i = 0; i < n; i++) {
+      const span = st.hi[i] - st.lo[i];
+      if (filled.active[i] && span >= minSpan) { norm[i] = (d[i] - st.lo[i]) / (span + 1e-12); act++; spans.push(span); }
+      else norm[i] = 0;
+    }
+    res.activeFrac = act / n;
+    res.spanMedian = spans.length ? percentile(spans, 50) : 0;
+    const prom = promFrac, rev = o.reverseRatio != null ? o.reverseRatio : 0.5;
+    const cool = o.cooldownMs != null ? o.cooldownMs : 110;
+    const warmMs = o.warmupMs != null ? o.warmupMs : 150;
+    let started = false, mode = 0, base = 0, top = 0, topI = 0, lastT = -1e9;
+    const t0 = times[0];
+    for (let i = 0; i < n; i++) {
+      if (!filled.active[i]) { mode = 0; started = false; continue; }
+      if (times[i] - t0 < warmMs) continue;
+      const x = norm[i];
+      if (!started) { started = true; base = x; continue; }
+      if (mode === 0) {
+        if (x < base) base = x;
+        if (x - base >= prom) { mode = 1; top = x; topI = i; }
+      } else {
+        if (x > top) { top = x; topI = i; }
+        else if (top - x >= prom * rev) {
+          if (times[topI] - lastT >= cool) {
+            lastT = times[topI];
+            res.peaks.push({ idx: topI, tMs: times[topI], v: top });
+          }
+          mode = 0; base = x;
+        }
+      }
+    }
+    return res;
+  }
+  /**
+   * 양발/번갈아뛰기(한쪽 발만) 발목 추적
+   * @param {{times:ArrayLike<number>, left:ArrayLike<number>, right:ArrayLike<number>}} series  (y 정규화 좌표, 작을수록 위; 결측 NaN)
+   * @param {{mode?:'both'|'right'|'left', sens?:number, cooldownMs?:number, mergeMs?:number, detrendMs?:number, windowMs?:number}} opts
+   */
+  function trackAnkles(series, opts) {
+    const o = opts || {};
+    const mode = (o.mode === 'right' || o.mode === 'left') ? o.mode : 'both';
+    const times = series.times;
+    const n = times.length;
+    const po = { sens: o.sens, cooldownMs: o.cooldownMs != null ? o.cooldownMs : 110, detrendMs: o.detrendMs, windowMs: o.windowMs, maxGapMs: o.maxGapMs, warmupMs: o.warmupMs, reverseRatio: o.reverseRatio };
+    const detL = detectAnklePeaks(times, series.left, po);
+    const detR = detectAnklePeaks(times, series.right, po);
+    const shown = new Float32Array(n);
+    const mergeMs = o.mergeMs != null ? o.mergeMs : 50;
+    const peaks = [];
+    if (mode === 'both') {
+      for (let i = 0; i < n; i++) shown[i] = detL.norm[i] > detR.norm[i] ? detL.norm[i] : detR.norm[i];
+      const ev = [];
+      for (let i = 0; i < detR.peaks.length; i++) ev.push({ tMs: detR.peaks[i].tMs, v: detR.peaks[i].v, foot: 'right' });
+      for (let i = 0; i < detL.peaks.length; i++) ev.push({ tMs: detL.peaks[i].tMs, v: detL.peaks[i].v, foot: 'left' });
+      ev.sort(function (a, b) { return a.tMs - b.tMs; });
+      for (let i = 0; i < ev.length; i++) {
+        const e = ev[i];
+        if (peaks.length && e.tMs - peaks[peaks.length - 1].tMs <= mergeMs) {
+          const L = peaks[peaks.length - 1];
+          L.tMs = (L.tMs + e.tMs) / 2; if (e.v > L.v) L.v = e.v;
+          if (L.foot !== e.foot) L.foot = 'both';
+        } else peaks.push({ tMs: e.tMs, v: e.v, foot: e.foot });
+      }
+    } else {
+      const src = mode === 'right' ? detR : detL;
+      shown.set(src.norm);
+      for (let i = 0; i < src.peaks.length; i++) peaks.push({ tMs: src.peaks[i].tMs, v: src.peaks[i].v, foot: mode });
+    }
+    const activeDet = mode === 'right' ? detR : (mode === 'left' ? detL : (detR.activeFrac >= detL.activeFrac ? detR : detL));
+    return {
+      mode: mode, peaks: peaks, shown: shown, left: detL.norm, right: detR.norm,
+      footPeaks: { left: detL.peaks.length, right: detR.peaks.length },
+      promFrac: detR.promFrac, dtMs: detR.dtMs,
+      validFrac: Math.max(detL.validFrac, detR.validFrac), leftValidFrac: detL.validFrac, rightValidFrac: detR.validFrac,
+      activeFrac: activeDet.activeFrac, spanMedian: activeDet.spanMedian
+    };
+  }
+  /** 실시간 카메라용 발목 스트리밍 검출기 (최근 ~3초 버퍼에서 드리프트 제거·정규화·피크) */
+  class LiveAnkleTracker {
+    constructor(o) {
+      o = o || {};
+      this.mode = (o.mode === 'right' || o.mode === 'left') ? o.mode : 'both';
+      this.sens = o.sens != null ? o.sens : 6;
+      this.cooldownMs = o.cooldownMs != null ? o.cooldownMs : 110;
+      this.windowMs = o.windowMs != null ? o.windowMs : 2500;
+      this.detrendMs = o.detrendMs != null ? o.detrendMs : 450;
+      this.minSpan = o.minSpan != null ? o.minSpan : 0.0008;
+      this.bufMs = this.windowMs + this.detrendMs * 2;
+      this.reset();
+    }
+    configure(o) {
+      if (!o) return;
+      if (o.mode != null) this.mode = (o.mode === 'right' || o.mode === 'left') ? o.mode : 'both';
+      let dirty = false;
+      if (o.sens != null) { this.sens = o.sens; dirty = true; }
+      if (o.cooldownMs != null) { this.cooldownMs = o.cooldownMs; dirty = true; }
+      if (dirty) this._applyStream();
+    }
+    _applyStream() {
+      const cfg = { prominence: anklePromFracFromSens(this.sens), cooldownMs: this.cooldownMs, reverseRatio: 0.5 };
+      this.streamL.configure(cfg); this.streamR.configure(cfg);
+    }
+    reset() {
+      this.t = []; this.yL = []; this.yR = [];
+      this.streamL = new PeakStream({ prominence: anklePromFracFromSens(this.sens), cooldownMs: this.cooldownMs, reverseRatio: 0.5 });
+      this.streamR = new PeakStream({ prominence: anklePromFracFromSens(this.sens), cooldownMs: this.cooldownMs, reverseRatio: 0.5 });
+      this.lastNorms = { left: 0, right: 0, shown: 0 };
+    }
+    _d(i, arr) {
+      const hwD = this.detrendMs / 2;
+      if (!isNum(arr[i])) return null;
+      let a = i; while (a > 0 && this.t[i] - this.t[a] < hwD) a--;
+      let s = 0, c = 0; for (let j = a; j <= i; j++) { const v = arr[j]; if (isNum(v)) { s += v; c++; } }
+      return c ? arr[i] - s / c : null;
+    }
+    _normFor(arr) {
+      const n = this.t.length; if (n < 12) return 0;
+      const idx = n - 1, tNow = this.t[idx];
+      const dNow = this._d(idx, arr); if (dNow == null) return 0;
+      const ds = []; let start = n - 1; while (start > 0 && tNow - this.t[start] < this.windowMs) start--;
+      for (let i = start; i < n; i += 1) { const v = this._d(i, arr); if (v != null) ds.push(v); }
+      if (ds.length < 8) return 0;
+      ds.sort(function (x, y) { return x - y; });
+      const lo = percentileSorted(ds, 10), hi = percentileSorted(ds, 90);
+      if (hi - lo < this.minSpan) return 0;
+      return clamp((dNow - lo) / (hi - lo + 1e-12), -0.5, 1.5);
+    }
+    push(yL, yR, tMs) {
+      this.t.push(tMs); this.yL.push(isNum(yL) ? yL : NaN); this.yR.push(isNum(yR) ? yR : NaN);
+      const cut = tMs - this.bufMs;
+      while (this.t.length > 20 && this.t[0] < cut) { this.t.shift(); this.yL.shift(); this.yR.shift(); }
+      const nL = this._normFor(this.yL), nR = this._normFor(this.yR);
+      const events = [];
+      if (this.mode === 'both') {
+        const eR = this.streamR.push(nR, tMs), eL = this.streamL.push(nL, tMs);
+        for (let i = 0; i < eR.length; i++) events.push({ tMs: eR[i].tMs, v: eR[i].v, foot: 'right' });
+        for (let i = 0; i < eL.length; i++) events.push({ tMs: eL[i].tMs, v: eL[i].v, foot: 'left' });
+      } else if (this.mode === 'right') {
+        const eR = this.streamR.push(nR, tMs); this.streamL.push(-1, tMs);
+        for (let i = 0; i < eR.length; i++) events.push({ tMs: eR[i].tMs, v: eR[i].v, foot: 'right' });
+      } else {
+        const eL = this.streamL.push(nL, tMs); this.streamR.push(-1, tMs);
+        for (let i = 0; i < eL.length; i++) events.push({ tMs: eL[i].tMs, v: eL[i].v, foot: 'left' });
+      }
+      events.sort(function (a, b) { return a.tMs - b.tMs; });
+      const out = [];
+      for (let i = 0; i < events.length; i++) {
+        const e = events[i];
+        if (out.length && e.tMs - out[out.length - 1].tMs <= 50) { if (e.v > out[out.length - 1].v) out[out.length - 1].v = e.v; out[out.length - 1].foot = 'both'; }
+        else out.push({ tMs: e.tMs, v: e.v, foot: e.foot });
+      }
+      const shown = this.mode === 'both' ? Math.max(nL, nR) : (this.mode === 'right' ? nR : nL);
+      this.lastNorms = { left: nL, right: nR, shown: shown };
+      return { events: out, norm: Math.max(0, shown), norms: this.lastNorms, active: shown > 0 };
+    }
+  }
+
+  /** 구간 [startMs, endMs] 안의 피크만 (비프음 구간 컷) */
+  function filterPeaksByRange(peaks, startMs, endMs) {
+    const out = [];
+    for (let i = 0; i < peaks.length; i++) { const t = peaks[i].tMs; if (t >= startMs && t <= endMs) out.push(peaks[i]); }
+    return out;
+  }
+
   C.clamp = clamp; C.dbToAmp = dbToAmp; C.ampToDb = ampToDb; C.roundTo = roundTo;
   C.percentile = percentile; C.percentileSorted = percentileSorted;
   C.Biquad = Biquad;
@@ -1873,6 +2472,20 @@ input[type="range"]{
   C.matchHybrid = matchHybrid;
   C.HybridMatcher = HybridMatcher;
   C.motionProminenceFromSens = motionProminenceFromSens;
+  // v3: 비프음 구간 자동 탐지 + 발목 추적
+  C.fftRadix2 = fftRadix2;
+  C.scanToneFrames = scanToneFrames;
+  C.candidateToneRuns = candidateToneRuns;
+  C.narrowbandSegments = narrowbandSegments;
+  C.refineToneEdge = refineToneEdge;
+  C.BEEP_PRESETS = BEEP_PRESETS;
+  C.detectBeepRange = detectBeepRange;
+  C.anklePromFracFromSens = anklePromFracFromSens;
+  C.fillAnkleSeries = fillAnkleSeries;
+  C.detectAnklePeaks = detectAnklePeaks;
+  C.trackAnkles = trackAnkles;
+  C.filterPeaksByRange = filterPeaksByRange;
+  C.LiveAnkleTracker = LiveAnkleTracker;
   root.__JR_CORE__ = C;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -1906,6 +2519,10 @@ input[type="range"]{
       'vidFps', 'vidTimeline', 'vidCountInfo', 'vidGuide', 'vidSlow', 'vidSource', 'roiPresetsVid', 'vidSens', 'vidSensVal',
       'vidCool', 'vidCoolVal', 'vidCoolPresets', 'vidAnalyzeBtn', 'vidCancelBtn', 'vidProgressWrap', 'vidProgressBar', 'vidProgressText',
       'vidResultInfo', 'vidAddBtn', 'vidDelPeakBtn', 'vidClearBtn', 'vidPeakInfo',
+      'vidAnkleOverlay', 'vidEngineRow', 'anklePanel', 'ankleModeRow', 'ankleFootSwap', 'ankleAiStatus', 'ankleHint',
+      'beepBox', 'beepPresetRow', 'beepStatus', 'beepRescanBtn', 'beepFine', 'beepStart', 'beepEnd', 'beepFineInfo',
+      'chkPlaySegment', 'vidSourceWrap',
+      'camAnkleOverlay', 'camAnklePanel', 'camAnkleModeRow', 'camAnkleFootSwap', 'camAnkleAiStatus',
       'musicFileInput', 'musicStorage', 'musicList', 'musicEmpty', 'musicName', 'musicStatus',
       'musicPlayBtn', 'musicStopBtn', 'musicMute', 'musicRepeat', 'musicSeek', 'musicCur', 'musicDur',
       'musicVol', 'musicVolVal', 'musicRate', 'musicRateVal', 'musicRatePresets', 'musicOffset', 'musicOffsetHere',
@@ -1949,10 +2566,14 @@ input[type="range"]{
     audio: { micOn: false, adaptive: true, sens: 6, thresholdDb: -38, cooldownMs: 220, loHz: 150, hiHz: 6000, totalPeaks: 0, liveLevelDb: null, liveThrDb: null, liveThrActive: false },
     cam: {
       on: false, facing: 'environment', mode: 'energy', sens: 6, cooldownMs: 220, hybrid: false, fps: 0, previewPeaks: 0,
+      ankleMode: 'both', ankleFoot: 'right', ankleState: 'off',
       roi: Object.assign({}, ROI_PRESETS.full), hybridStats: { matched: 0, audioOnly: 0, cameraOnly: 0 }
     },
     video: {
-      loaded: false, name: '', duration: 0, fps: 30, w: 0, h: 0, slow: 1, source: 'motion', sens: 6, cooldownMs: 220,
+      loaded: false, name: '', duration: 0, fps: 30, w: 0, h: 0, slow: 1, source: 'ankle', motionSource: 'motion', sens: 6, cooldownMs: 220,
+      ankleMode: 'both', ankleFoot: 'right', beepPreset: 'auto', playSegment: false,
+      beep: { active: false, start: null, end: null, gap: null, freq: null, status: 'idle', preset: 'auto', kind: '', note: '', reason: '' },
+      ai: { status: 'off', msg: '' },
       roi: Object.assign({}, ROI_PRESETS.full), analyzing: false, cancelRequested: false, result: null, selectedPeak: -1, recordId: null
     },
     music: { selectedId: null, playing: false }
@@ -2838,6 +3459,7 @@ input[type="range"]{
   const gridCtx = gridCanvas.getContext('2d', { willReadFrequently: true });
   let camStream = null, camTracker = null, camFrameCb = null, camRaf = null, camFpsWin = [], lastFpsUpdate = 0;
   let camLive = null, camLastOut = null;
+  let camLiveAnkle = null, camAnkleSkel = null, camLastPoseT = 0;
   const camGraphData = { points: [], peaks: [] };
 
   function grabGrid(video, roi) {
@@ -2920,6 +3542,28 @@ input[type="range"]{
       el.camFps.textContent = 'FPS ' + camFpsWin.length.toFixed(0);
     }
     if (!el.camVideo.videoWidth || !camTracker) return;
+    if (S.cam.mode === 'ankle') {
+      // AI 발목 추적 (실험): 카메라 프레임 → MediaPipe → 스트리밍 발목 피크
+      if (!MP.landmarker || S.cam.ankleState !== 'on') return;
+      try {
+        const ts = nextPoseTs(camLastPoseT ? nowPerf - camLastPoseT : 33); camLastPoseT = nowPerf;
+        const pr = MP.landmarker.detectForVideo(el.camVideo, ts);
+        let yL = NaN, yR = NaN;
+        const lmsC = poseList(pr);
+        if (lmsC) {
+          const pts = lmsC[0]; const la = pts[27], ra = pts[28];
+          if (la && (la.visibility == null || la.visibility >= 0.3)) yL = la.y;
+          if (ra && (ra.visibility == null || ra.visibility >= 0.3)) yR = ra.y;
+          camAnkleSkel = posePoints(pr);
+        } else camAnkleSkel = null;
+        if (!camLiveAnkle) camLiveAnkle = new CORE.LiveAnkleTracker({ mode: camAnkleModeKey(), sens: S.cam.sens, cooldownMs: S.cam.cooldownMs });
+        const out = camLiveAnkle.push(yL, yR, nowPerf);
+        camLastOut = out;
+        pushGraphPoint(camGraphData, nowPerf, out.norm);
+        if (out.events.length) for (let i = 0; i < out.events.length; i++) handlePeak('camera', nowPerf, out.events[i].v);
+      } catch (e) {}
+      return;
+    }
     const grid = grabGrid(el.camVideo, S.cam.roi);
     if (!grid) return;
     const r = camTracker.push(grid, GRID_W, GRID_H, nowPerf);
@@ -2942,6 +3586,8 @@ input[type="range"]{
     el.camFps.textContent = 'FPS —';
     if (camTracker) camTracker.reset();
     if (camLive) camLive.reset();
+    if (camLiveAnkle) camLiveAnkle.reset();
+    camAnkleSkel = null; clearAnkleOverlay(el.camAnkleOverlay);
     camLastOut = null;
     camGraphData.points.length = 0; camGraphData.peaks.length = 0; S.cam.previewPeaks = 0;
     if (!silent) refreshHudPhase();
@@ -2961,17 +3607,32 @@ input[type="range"]{
     else toast(next === 'user' ? '전면 카메라로 전환했어요' : '후면 카메라로 전환했어요');
   }
   function setCamMode(mode) {
-    S.cam.mode = mode === 'vertical' ? 'vertical' : 'energy';
+    S.cam.mode = (mode === 'vertical' || mode === 'ankle') ? mode : 'energy';
     if (el.camMode) el.camMode.value = S.cam.mode;
-    if (camLive) camLive.configure({ mode: S.cam.mode });
+    if (camLive) camLive.configure({ mode: S.cam.mode === 'vertical' ? 'vertical' : 'energy' });
     resetCamDetector();
     camGraphData.points.length = 0; camGraphData.peaks.length = 0;
+    if (camLiveAnkle) camLiveAnkle.reset();
+    camAnkleSkel = null; clearAnkleOverlay(el.camAnkleOverlay);
+    if (S.cam.mode === 'ankle') {
+      S.cam.ankleState = 'loading'; loadAnkleAI().then(function () {
+        S.cam.ankleState = 'on';
+        if (el.camAnkleAiStatus) { el.camAnkleAiStatus.dataset.state = 'ok'; el.camAnkleAiStatus.textContent = 'AI 준비됨 (' + MP.delegate + ')'; }
+      }).catch(function () {
+        S.cam.ankleState = 'off';
+        S.cam.mode = 'energy'; if (el.camMode) el.camMode.value = 'energy'; if (camLive) camLive.configure({ mode: 'energy' });
+        toast('AI 발목 모델을 불러오지 못해 움직임 에너지(자동)로 돌아갑니다', 'warn');
+        if (typeof syncEngineUI === 'function') syncEngineUI();
+      });
+    } else { S.cam.ankleState = 'off'; if (el.camAnkleAiStatus) { el.camAnkleAiStatus.dataset.state = S.video.ai.status === 'error' ? 'error' : 'off'; el.camAnkleAiStatus.textContent = S.video.ai.msg || 'AI 모델 대기'; } }
+    if (typeof syncEngineUI === 'function') syncEngineUI();
   }
   function setCamSens(v) {
     v = clamp(Math.round(Number(v)), 1, 10);
     S.cam.sens = v;
     const pf = CORE.motionPromFracFromSens(v);
     if (camLive) camLive.configure({ sens: v });
+    if (camLiveAnkle) camLiveAnkle.configure({ sens: v });
     if (camTracker) camTracker.configurePeak({ prominence: CORE.motionProminenceFromSens(v) });
     el.camSens.value = String(v);
     el.camSensVal.textContent = v + ' · 감도 ' + Math.round(pf * 100) + '%';
@@ -2980,6 +3641,7 @@ input[type="range"]{
     ms = clamp(Math.round(Number(ms)), 40, 400);
     S.cam.cooldownMs = ms;
     if (camLive) camLive.configure({ cooldownMs: ms });
+    if (camLiveAnkle) camLiveAnkle.configure({ cooldownMs: ms });
     if (camTracker) camTracker.configurePeak({ cooldownMs: ms });
     el.camCool.value = String(ms); el.camCoolVal.textContent = ms + ' ms';
     $$('.cool-preset', el.camCoolPresets).forEach(function (b) { b.classList.toggle('active', Number(b.dataset.ms) === ms); });
@@ -3026,6 +3688,313 @@ input[type="range"]{
     [-8, -6, -4, -2, 0].forEach(function (s) { ctx.fillText(s === 0 ? '지금' : s + '초', xOf(now + s * 1000), h - 15 * dpr); });
   }
 
+  // ------------------------------------------------------------ v3: MediaPipe 발목 AI (Pose Landmarker)
+  //  - AI 엔진을 쓸 때만 CDN에서 내려받음 (서비스 워커는 교차 출처 요청을 건드리지 않음)
+  //  - 실패(오프라인·차단·타임아웃)하면 호출부에서 영상 모션(자동)으로 자동 대체
+  const MP = {
+    bundle: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs',
+    wasm: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm',
+    model: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+    landmarker: null, loading: null, vision: null, delegate: '', clock: 0, error: ''
+  };
+  const POSE_KEEP = [11, 12, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]; // 어깨·엉덩이·무릎·발목·뒤꿈치·발끝
+  const POSE_LINKS = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [24, 26], [25, 26], [25, 27], [26, 28], [27, 29], [28, 30], [27, 31], [28, 32]];
+  function nextPoseTs(dtMs) {
+    // MediaPipe VIDEO 모드: 타임스탬프가 항상 증가해야 함 (영상 분석 ↔ 카메라 전환에도 안전)
+    const d = Math.max(1, Math.round(dtMs || 33));
+    MP.clock = MP.clock + d;
+    return MP.clock;
+  }
+  function setAnkleAiStatus(state, text) {
+    S.video.ai.status = state; S.video.ai.msg = text || '';
+    const tone = state === 'ok' ? 'ok' : (state === 'error' ? 'error' : ((state === 'loading' || state === 'running') ? 'busy' : 'off'));
+    if (el.ankleAiStatus) { el.ankleAiStatus.dataset.state = tone; el.ankleAiStatus.textContent = text || 'AI 모델 대기'; }
+    if (el.camAnkleAiStatus) { el.camAnkleAiStatus.dataset.state = S.cam.ankleState === 'live' ? 'on' : tone; el.camAnkleAiStatus.textContent = S.cam.ankleState === 'live' ? '발목 추적 중' : (text || 'AI 모델 대기'); }
+  }
+  function isSoftwareGL() {
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (!gl) return true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      return /swiftshader|llvmpipe|software|basic render|swangle/i.test(String(r || ''));
+    } catch (e) { return false; }
+  }
+  /** PoseLandmarker 결과(poses) → landmarks 배열.
+   *  tasks-vision JS는 결과 필드가 `landmarks` (버전에 따라 `poseLandmarks`) 이므로 둘 다 지원. */
+  function poseList(res) {
+    if (!res) return null;
+    const l = res.landmarks || res.poseLandmarks;
+    return (l && l.length) ? l : null;
+  }
+  function loadAnkleAI() {
+    if (MP.landmarker) return Promise.resolve(MP.landmarker);
+    if (MP.loading) return MP.loading;
+    setAnkleAiStatus('loading', 'AI 모델 불러오는 중…');
+    MP.loading = (async function () {
+      if (!MP.vision) MP.vision = await import(MP.bundle);
+      const vision = MP.vision;
+      const fileset = await vision.FilesetResolver.forVisionTasks(MP.wasm);
+      const make = function (delegate) {
+        return vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: MP.model, delegate: delegate },
+          runningMode: 'VIDEO', numPoses: 1,
+          minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5
+        });
+      };
+      // 소프트웨어 렌더링(헤드리스·GPU 없는 기기)에서는 CPU가 훨씬 빠름 → CPU 우선 시도
+      const order = isSoftwareGL() ? ['CPU', 'GPU'] : ['GPU', 'CPU'];
+      let lastErr = null;
+      for (let i = 0; i < order.length && !MP.landmarker; i++) {
+        try { MP.landmarker = await make(order[i]); MP.delegate = order[i]; }
+        catch (e) { lastErr = e; }
+      }
+      if (!MP.landmarker) throw lastErr || new Error('PoseLandmarker 생성 실패');
+      setAnkleAiStatus('ok', 'AI 준비됨 (' + MP.delegate + ')');
+      return MP.landmarker;
+    })().catch(function (e) {
+      MP.loading = null; MP.landmarker = null; MP.error = String(e && e.message ? e.message : e);
+      setAnkleAiStatus('error', 'AI 모델 불러오기 실패');
+      throw e;
+    });
+    return MP.loading;
+  }
+  /** PoseLandmarker 결과 → POSE_KEEP 순서의 [x,y,vis]×12 (정규화 좌표), 없으면 null */
+  function posePoints(res) {
+    const lms = poseList(res);
+    if (!lms) return null;
+    const pts = lms[0];
+    const arr = new Array(POSE_KEEP.length * 3);
+    for (let i = 0; i < POSE_KEEP.length; i++) {
+      const p = pts[POSE_KEEP[i]];
+      arr[i * 3] = p ? p.x : NaN; arr[i * 3 + 1] = p ? p.y : NaN; arr[i * 3 + 2] = p && p.visibility != null ? p.visibility : 1;
+    }
+    return arr;
+  }
+
+  // ------------------------------------------------------------ v3: 비프음 구간 자동 컷
+  let vidAudio = null, vidScan = null; // vidAudio: {key, samples, sr, envDb, ...}, vidScan: {key, scan}
+  function vidKey() { return (S.video.name || '') + '|' + (S.video.duration || 0).toFixed(2); }
+  async function ensureVidAudio() {
+    const f = el.vidFile.files && el.vidFile.files[0];
+    if (!f) return { ok: false, err: 'no file' };
+    if (vidAudio && vidAudio.key === vidKey()) return vidAudio;
+    const dec = await analyzeVideoAudio(f);
+    if (!dec.ok) return { ok: false, err: dec.err };
+    dec.key = vidKey(); vidAudio = dec; vidScan = null;
+    return dec;
+  }
+  async function ensureVidScan() {
+    const a = await ensureVidAudio();
+    if (!a.ok || !a.samples) return null;
+    if (vidScan && vidScan.key === a.key) return vidScan.scan;
+    await yieldUI();
+    const scan = CORE.scanToneFrames(a.samples, a.sr, {});
+    vidScan = { key: a.key, scan: scan };
+    return scan;
+  }
+  function updateBeepUI() {
+    const b = S.video.beep; const st = el.beepStatus; if (!st) return;
+    if (el.beepRescanBtn) el.beepRescanBtn.disabled = !S.video.loaded || S.video.analyzing || b.status === 'scanning';
+    if (!S.video.loaded) { st.dataset.state = 'off'; st.textContent = '영상을 불러오면 비프음을 자동으로 찾아요'; if (el.beepFine) el.beepFine.hidden = true; return; }
+    if (b.status === 'scanning') { st.dataset.state = 'busy'; st.textContent = '비프음 찾는 중…'; if (el.beepFine) el.beepFine.hidden = true; return; }
+    if (b.active && b.start != null && b.end != null) {
+      st.dataset.state = 'ok';
+      st.textContent = '🔔 비프음 감지: 시작 ' + b.start.toFixed(2) + '초 · 종료 ' + b.end.toFixed(2) + '초 · 구간 ' + (b.end - b.start).toFixed(2) + '초' + (b.freq ? ' · ' + Math.round(b.freq) + 'Hz' : '') + (b.manual ? ' · 직접 수정' : (b.kind ? ' · ' + b.kind : ''));
+      if (el.beepFine) el.beepFine.hidden = false;
+      if (el.beepStart && document.activeElement !== el.beepStart) el.beepStart.value = b.start.toFixed(2);
+      if (el.beepEnd && document.activeElement !== el.beepEnd) el.beepEnd.value = b.end.toFixed(2);
+      if (el.beepFineInfo) el.beepFineInfo.textContent = '시작·종료 초를 직접 고칠 수 있어요 — 바꾸면 즉시 다시 계산';
+    } else if (b.status === 'none' || b.status === 'error') {
+      st.dataset.state = b.status === 'error' ? 'error' : 'busy';
+      st.textContent = (b.status === 'error' ? '오디오를 읽지 못했어요' : '비프음 미감지') + ' → 전체 구간 사용' + (b.preset && b.preset !== 'full' ? ' (' + ({ srss30: 'SRSS 30초', three: '3분 뛰기', auto: '범용 자동' })[b.preset] + ')' : '');
+      if (el.beepFine) el.beepFine.hidden = true;
+    } else if (b.status === 'full') {
+      st.dataset.state = 'off'; st.textContent = '전체 영상 사용 중 — 시작~종료 비프음 컷 없음';
+      if (el.beepFine) el.beepFine.hidden = true;
+    } else {
+      st.dataset.state = 'off'; st.textContent = '비프음 대기';
+    }
+  }
+  function applyBeepPresetUI() {
+    if (!el.beepPresetRow) return;
+    $$('.beep-preset', el.beepPresetRow).forEach(function (b) { b.classList.toggle('active', b.dataset.beep === S.video.beepPreset); });
+  }
+  function resetBeepForNewFile() {
+    S.video.beepPreset = 'auto'; applyBeepPresetUI();
+    S.video.beep = { active: false, start: null, end: null, gap: null, freq: null, status: 'idle', preset: 'auto', kind: '', note: '', reason: '' };
+    updateBeepUI();
+  }
+  async function runBeepDetect(preset) {
+    if (!S.video.loaded) return;
+    S.video.beepPreset = preset; applyBeepPresetUI();
+    const b = S.video.beep;
+    if (preset === 'full') {
+      b.active = false; b.status = 'full'; b.start = null; b.end = null; b.freq = null; b.kind = ''; b.manual = false; b.preset = 'full';
+      updateBeepUI();
+      if (S.video.result && !S.video.analyzing) recomputeVideoPeaks({ syncRecord: false });
+      return;
+    }
+    const key = vidKey();
+    b.status = 'scanning'; b.active = false; b.manual = false; b.preset = preset;
+    updateBeepUI();
+    let scan = null;
+    try { scan = await ensureVidScan(); } catch (e) { scan = null; }
+    if (key !== vidKey() || !S.video.loaded) return;
+    if (!scan || !vidAudio) { b.status = 'error'; updateBeepUI(); if (S.video.result && !S.video.analyzing) recomputeVideoPeaks({ syncRecord: false }); return; }
+    await yieldUI();
+    const t0 = performance.now();
+    let r = null;
+    try { r = CORE.detectBeepRange(vidAudio.samples, vidAudio.sr, preset, { scan: scan }); } catch (e) { r = { ok: false, reason: 'error' }; }
+    if (key !== vidKey()) return;
+    b.ms = Math.round(performance.now() - t0);
+    if (r && r.ok) {
+      b.active = true; b.status = 'found'; b.start = r.start; b.end = r.end; b.startOff = r.startOff; b.endOff = r.endOff; b.gap = r.gap; b.freq = r.freq; b.ton = r.ton;
+      b.kind = ({ srss30: 'SRSS 30초', three: '3분 뛰기', auto: '범용 자동' })[preset] + ' · ' + Math.round(r.gap * 100) / 100 + '초 간격';
+      b.reason = '';
+    } else {
+      b.active = false; b.status = 'none'; b.start = null; b.end = null; b.freq = null; b.kind = ''; b.reason = r ? r.reason : 'error';
+    }
+    updateBeepUI();
+    if (S.video.result && !S.video.analyzing) recomputeVideoPeaks({ syncRecord: false });
+  }
+  function onBeepFineChange() {
+    const b = S.video.beep; if (!b.active) return;
+    let st = Number(el.beepStart.value), en = Number(el.beepEnd.value);
+    if (!isFinite(st) || !isFinite(en)) return;
+    const dur = S.video.duration || 0;
+    st = clamp(st, 0, dur); en = clamp(en, 0, dur);
+    if (en <= st + 0.2) { toast('종료 시각은 시작보다 0.2초 이상 뒤여야 해요', 'warn'); updateBeepUI(); return; }
+    b.start = st; b.end = en; b.gap = en - st; b.manual = true;
+    updateBeepUI();
+    if (S.video.result && !S.video.analyzing) recomputeVideoPeaks({ syncRecord: false });
+  }
+  function enforceSegmentPlayback() {
+    if (!S.video.playSegment) return;
+    const b = S.video.beep; if (!b.active || b.start == null || b.end == null) return;
+    const v = el.vidVideo; const t = v.currentTime || 0;
+    if (!v.paused && t >= b.end) { try { v.pause(); } catch (e) {} try { v.currentTime = Math.min(b.end, (S.video.duration || b.end)); } catch (e) {} updateVidTimeLabel(); }
+  }
+
+  function syncEngineUI() {
+    const src = S.video.source;
+    const isAnkle = src === 'ankle';
+    if (el.vidEngineRow) $$('.engine-btn', el.vidEngineRow).forEach(function (b) { const on = b.dataset.engine === (isAnkle ? 'ankle' : 'motion'); b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    if (el.anklePanel) el.anklePanel.hidden = !isAnkle;
+    if (el.vidSourceWrap) el.vidSourceWrap.hidden = isAnkle;
+    if (!isAnkle && el.vidSource) el.vidSource.value = src;
+    if (el.ankleModeRow) $$('.step-mode-btn', el.ankleModeRow).forEach(function (b) { b.classList.toggle('active', b.dataset.ankleMode === S.video.ankleMode); });
+    if (el.ankleFootSwap) {
+      el.ankleFootSwap.textContent = S.video.ankleFoot === 'right' ? '🔄 반대발(27)로 바꾸기' : '🔄 오른발(28)로 되돌리기';
+      el.ankleFootSwap.disabled = S.video.ankleMode !== 'right';
+    }
+    if (el.ankleHint) el.ankleHint.innerHTML = S.video.ankleMode === 'both'
+      ? '양쪽 발목(<b>27 왼발 + 28 오른발</b>)의 착지 피크를 모두 세요 — 같은 순간에 두 발이 착지하면 1개로 합칩니다. 다리·발목 스켈레톤이 영상 위에 표시됩니다.'
+      : '번갈아뛰기: <b>' + (S.video.ankleFoot === 'right' ? '오른발목(28)' : '반대발(27)') + '</b>만 단독 추적해 착지 횟수를 셉니다. 거울 영상·촬영 각도로 반대로 세지면 [반대발]로 바꿔 보세요.';
+    if (el.camAnklePanel) el.camAnklePanel.hidden = S.cam.mode !== 'ankle';
+    if (el.camAnkleModeRow) $$('.step-mode-btn', el.camAnkleModeRow).forEach(function (b) { b.classList.toggle('active', b.dataset.ankleMode === S.cam.ankleMode); });
+    if (el.camAnkleFootSwap) {
+      el.camAnkleFootSwap.textContent = S.cam.ankleFoot === 'right' ? '🔄 반대발(27)로 바꾸기' : '🔄 오른발(28)로 되돌리기';
+      el.camAnkleFootSwap.disabled = S.cam.ankleMode !== 'right';
+    }
+    if (el.vidSensVal) { const v = S.video.sens; const pf = isAnkle ? CORE.anklePromFracFromSens(v) : CORE.motionPromFracFromSens(v); el.vidSensVal.textContent = v + ' · 감도 ' + Math.round(pf * 100) + '%'; }
+  }
+  function setVidEngine(engine) {
+    const cur = S.video.source;
+    if (engine === 'ankle') { if (cur !== 'ankle') { S.video.motionSource = cur; S.video.source = 'ankle'; } }
+    else if (cur === 'ankle') { S.video.source = S.video.motionSource || 'motion'; }
+    syncEngineUI();
+    const res = S.video.result;
+    if (res && !S.video.analyzing) {
+      if (S.video.source === 'ankle' && !res.raw.ankle) toast('AI 발목 추적은 [자동 분석 시작]을 누르면 실행됩니다');
+      else recomputeVideoPeaks({ syncRecord: false });
+    }
+    refreshHudPhase();
+  }
+  function setVidAnkleMode(mode) {
+    S.video.ankleMode = mode === 'right' ? 'right' : 'both';
+    syncEngineUI();
+    if (S.video.source === 'ankle' && S.video.result && S.video.result.raw.ankle && !S.video.analyzing) {
+      const t0 = performance.now(); recomputeVideoPeaks({ syncRecord: false });
+      toast((S.video.ankleMode === 'both' ? '양발 모드' : '번갈아뛰기 · ' + (S.video.ankleFoot === 'right' ? '오른발(28)' : '반대발(27)') + ' 모드') + ' — 즉시 다시 계산 (' + Math.round(performance.now() - t0) + 'ms · ' + S.video.result.peaks.length + '개)');
+    }
+  }
+  function swapAnkleFoot() {
+    S.video.ankleFoot = S.video.ankleFoot === 'right' ? 'left' : 'right';
+    setVidAnkleMode('right');
+  }
+  function setCamAnkleMode(mode) {
+    S.cam.ankleMode = mode === 'right' ? 'right' : 'both';
+    syncEngineUI();
+    if (camLiveAnkle) camLiveAnkle.configure({ mode: S.cam.ankleMode === 'both' ? 'both' : (S.cam.ankleFoot === 'left' ? 'left' : 'right') });
+  }
+  function swapCamAnkleFoot() {
+    S.cam.ankleFoot = S.cam.ankleFoot === 'right' ? 'left' : 'right';
+    setCamAnkleMode('right');
+  }
+  // ------------------------------------------------------------ v3: 발목 스켈레톤 오버레이 (영상 · 카메라)
+  function clearAnkleOverlay(cv) { if (!cv) return; try { const ctx = cv.getContext('2d'); if (ctx) ctx.clearRect(0, 0, cv.width, cv.height); } catch (e) {} }
+  function sizeOverlayCanvas(cv, wrap) {
+    const W = Math.max(1, wrap.clientWidth), H = Math.max(1, wrap.clientHeight);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const tw = Math.round(W * dpr), th = Math.round(H * dpr);
+    if (cv.width !== tw || cv.height !== th) { cv.width = tw; cv.height = th; }
+    return { W: W, H: H, dpr: dpr, ctx: cv.getContext('2d') };
+  }
+  function drawPoseOverlay(ctx, sk, W, H, dpr, tracks) {
+    const cv = ctx.canvas; ctx.clearRect(0, 0, cv.width, cv.height);
+    const P = function (k) { const i = POSE_KEEP.indexOf(k); return [sk[i * 3] * W * dpr, sk[i * 3 + 1] * H * dpr, sk[i * 3 + 2]]; };
+    ctx.lineCap = 'round';
+    for (let li = 0; li < POSE_LINKS.length; li++) {
+      const lk = POSE_LINKS[li]; const a = P(lk[0]), b = P(lk[1]);
+      if (!(a[0] >= 0) || !(b[0] >= 0)) continue;
+      const leg = lk[0] >= 23 && lk[1] >= 23;
+      ctx.strokeStyle = leg ? 'rgba(52,211,153,.92)' : 'rgba(56,189,248,.6)';
+      ctx.lineWidth = (leg ? 2.6 : 2.0) * dpr;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    for (let i = 0; i < POSE_KEEP.length; i++) {
+      if (POSE_KEEP[i] === 27 || POSE_KEEP[i] === 28) continue;
+      const p = P(POSE_KEEP[i]); if (!(p[0] >= 0)) continue;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 2.8 * dpr, 0, 6.2832); ctx.fillStyle = 'rgba(52,211,153,.85)'; ctx.fill();
+    }
+    for (let ti = 0; ti < tracks.length; ti++) {
+      const k = tracks[ti]; const p = P(k);
+      if (!(p[0] >= 0)) continue;
+      ctx.beginPath(); ctx.arc(p[0], p[1], 9.5 * dpr, 0, 6.2832); ctx.strokeStyle = 'rgba(251,191,36,.96)'; ctx.lineWidth = 2.4 * dpr; ctx.stroke();
+      ctx.beginPath(); ctx.arc(p[0], p[1], 4.4 * dpr, 0, 6.2832); ctx.fillStyle = '#fbbf24'; ctx.fill();
+      const label = k === 28 ? '오른발(28)' : '왼발(27)';
+      ctx.font = '800 ' + (11 * dpr) + 'px system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(label).width;
+      const lx = clamp(p[0] + 12 * dpr, 2 * dpr, Math.max(2 * dpr, cv.width - tw - 10 * dpr));
+      const ly = clamp(p[1], 12 * dpr, cv.height - 12 * dpr);
+      ctx.fillStyle = 'rgba(4,7,13,.74)'; ctx.fillRect(lx - 4 * dpr, ly - 10 * dpr, tw + 8 * dpr, 20 * dpr);
+      ctx.fillStyle = '#fbbf24'; ctx.fillText(label, lx, ly);
+    }
+  }
+  function drawVidAnkleOverlay() {
+    const cv = el.vidAnkleOverlay; if (!cv) return;
+    const res = S.video.result; const rawA = res && res.raw && res.raw.ankle;
+    if (!rawA || !rawA.skel || res.sourceUsed !== 'ankle') { clearAnkleOverlay(cv); return; }
+    const fit = sizeOverlayCanvas(cv, el.vidWrap); const ctx = fit.ctx;
+    const n = rawA.times.length; if (!n) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    const dur = S.video.duration || 0.001;
+    const idx = clamp(Math.floor((el.vidVideo.currentTime || 0) / dur * n), 0, n - 1);
+    const sk = rawA.skel[idx] || rawA.skel[Math.max(0, idx - 1)] || rawA.skel[Math.min(n - 1, idx + 1)];
+    if (!sk) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    const tracks = res.ankleMode === 'both' ? [27, 28] : (res.ankleFoot === 'left' ? [27] : [28]);
+    drawPoseOverlay(ctx, sk, fit.W, fit.H, fit.dpr, tracks);
+  }
+  function drawCamAnkleOverlay() {
+    const cv = el.camAnkleOverlay; if (!cv) return;
+    if (S.cam.mode !== 'ankle' || !camAnkleSkel || !S.cam.on) { clearAnkleOverlay(cv); return; }
+    const fit = sizeOverlayCanvas(cv, el.camWrap); const ctx = fit.ctx;
+    const tracks = S.cam.ankleMode === 'both' ? [27, 28] : (S.cam.ankleFoot === 'left' ? [27] : [28]);
+    drawPoseOverlay(ctx, camAnkleSkel, fit.W, fit.H, fit.dpr, tracks);
+  }
+  function camAnkleModeKey() { return S.cam.ankleMode === 'both' ? 'both' : (S.cam.ankleFoot === 'left' ? 'left' : 'right'); }
+
   // ------------------------------------------------------------ video analysis module
   let vidUrl = null, vidFpsPending = null;
   function setVidProgress(frac, text) {
@@ -3070,19 +4039,29 @@ input[type="range"]{
       if (el.vidGuide) el.vidGuide.hidden = true;
       return;
     }
-    const srcLabel = ({ motion: '영상 모션 (자동)', vertical: '수직 이동 (정밀)', audio: '오디오 트랙', hybrid: '모션+오디오 일치' })[res.sourceUsed] || res.sourceUsed;
+    const srcLabel = ({ ankle: 'AI 발목 추적', motion: '영상 모션 (자동)', vertical: '수직 이동 (정밀)', audio: '오디오 트랙', hybrid: '모션+오디오 일치' })[res.sourceUsed] || res.sourceUsed;
+    let engineTxt = srcLabel;
+    if (res.sourceUsed === 'ankle') engineTxt = 'AI 발목 추적 · ' + (res.ankleMode === 'both' ? '양발 모드' : '번갈아뛰기 ' + (res.ankleFoot === 'left' ? '반대발(27)' : '오른발(28)') + '만');
     const frames = res.motionTimes ? res.motionTimes.length : 0;
-    let txt = '✅ ' + frames + '프레임 분석 완료 (' + res.fps.toFixed(1) + ' fps) · 분석: ' + srcLabel + ' · 피크 ' + res.peaks.length + '개 → ' + currentCount() + '회 (×' + S.mult + ') · 실제 시간 ' + (res.duration / res.slow).toFixed(1) + '초 (슬로모 ' + res.slow + 'x)';
+    let txt = '✅ ' + frames + '프레임 분석 완료 (' + res.fps.toFixed(1) + ' fps) · ' + engineTxt + ' · 피크 ' + res.peaks.length + '개 → ' + currentCount() + '회 (×' + S.mult + ') · 실제 시간 ' + (res.duration / res.slow).toFixed(1) + '초 (슬로모 ' + res.slow + 'x)';
+    if (res.beepFiltered) txt += ' · 🔔 비프음 구간 ' + res.beep.start.toFixed(2) + '~' + res.beep.end.toFixed(2) + '초(' + res.beep.gap.toFixed(2) + '초)만 — 전체 피크 ' + res.allPeaks + '개 중 ' + res.peaks.length + '개';
     if (res.notes && res.notes.length) txt += ' · ' + res.notes.join(' · ');
     el.vidResultInfo.textContent = txt;
-    el.vidCountInfo.textContent = '피크 ' + res.peaks.length + '개 · ' + currentCount() + '회';
+    el.vidCountInfo.textContent = '피크 ' + res.peaks.length + '개 · ' + currentCount() + '회' + (res.beepFiltered ? ' · 비프음 구간' : '');
     if (el.vidGuide) {
       let g = '신호 강도 ' + strengthKor(res.signalStrength) + ' · 감지된 피크 ' + res.peaks.length + '개';
-      if (res.peaks.length === 0) g += ' · 안 잡히면 민감도를 올려 보세요';
-      else if (res.signalStrength === 'weak') g += ' · 약한 신호예요 — 안 잡히면 민감도를 올려 보세요';
-      else g += ' · 개수가 적거나 많다면 민감도·쿨다운을 조절해 보세요';
-      if (res.audioOk) g += ' · 오디오 피크 ' + (res.audioPeakCount || 0) + '개';
-      g += ' · 민감도/쿨다운/소스 변경 → 즉시 재계산';
+      if (res.sourceUsed === 'ankle') {
+        g = '발목 추적 유효 프레임 ' + Math.round((res.ankleValidFrac || 0) * 100) + '% · 착지 피크 ' + (res.anklePeakCount || 0) + '개 (전체 구간) · ' + (res.ankleMode === 'both' ? '양발 모드' : '번갈아뛰기 ' + (res.ankleFoot === 'left' ? '반대발(27)' : '오른발(28)') + '만') + ' → 신호 강도 ' + strengthKor(res.signalStrength);
+        if (res.ankleFootPeaks) g += ' · 발별 피크 오른발 ' + res.ankleFootPeaks.right + ' / 왼발 ' + res.ankleFootPeaks.left;
+        if (res.peaks.length === 0) g += ' · 안 잡히면 민감도를 올려 보세요';
+        else if (res.signalStrength === 'weak') g += ' · 약한 신호예요 — 민감도를 올려 보세요';
+      } else {
+        if (res.peaks.length === 0) g += ' · 안 잡히면 민감도를 올려 보세요';
+        else if (res.signalStrength === 'weak') g += ' · 약한 신호예요 — 안 잡히면 민감도를 올려 보세요';
+        else g += ' · 개수가 적거나 많다면 민감도·쿨다운을 조절해 보세요';
+        if (res.audioOk) g += ' · 오디오 피크 ' + (res.audioPeakCount || 0) + '개';
+      }
+      g += ' · 민감도/쿨다운/스텝 모드 변경 → 즉시 재계산';
       el.vidGuide.textContent = g;
       el.vidGuide.hidden = false;
       el.vidGuide.classList.toggle('warn', res.peaks.length === 0 || res.signalStrength === 'weak');
@@ -3096,7 +4075,8 @@ input[type="range"]{
       return;
     }
     const pk = res.peaks[S.video.selectedPeak];
-    el.vidPeakInfo.textContent = '선택된 피크: ' + (pk.tMs / 1000).toFixed(2) + '초' + (pk.manual ? ' (수동 추가)' : '') + ' — [선택 피크 삭제]로 지울 수 있어요. (피크 ' + res.peaks.length + '개 중 ' + (S.video.selectedPeak + 1) + '번째)';
+    const footTxt = pk.foot === 'left' ? ' · 왼발' : (pk.foot === 'right' ? ' · 오른발' : (pk.foot === 'both' ? ' · 양발 동시' : ''));
+    el.vidPeakInfo.textContent = '선택된 피크: ' + (pk.tMs / 1000).toFixed(2) + '초' + footTxt + (pk.manual ? ' (수동 추가)' : '') + ' — [선택 피크 삭제]로 지울 수 있어요. (피크 ' + res.peaks.length + '개 중 ' + (S.video.selectedPeak + 1) + '번째)';
     el.vidDelPeakBtn.disabled = !!(S.video.analyzing);
   }
   function audioDbAt(res, tMs) {
@@ -3129,6 +4109,18 @@ input[type="range"]{
       if (s < durSec - stepSec * 0.3 || s === 0) ctx.fillText(fmtClockShort(s), clamp(x, padL + 14 * dpr, w - padR - 14 * dpr), h - 15 * dpr);
     }
     ctx.beginPath(); ctx.moveTo(padL, padT + plotH); ctx.lineTo(w - padR, padT + plotH); ctx.stroke();
+    // 비프음 구간 밴드 (시작~종료)
+    const bp = S.video.beep;
+    if (bp && bp.active && bp.start != null && bp.end != null) {
+      const x0 = xOf(bp.start * 1000), x1 = xOf(bp.end * 1000);
+      ctx.fillStyle = isLight() ? 'rgba(180,83,9,.13)' : 'rgba(251,191,36,.16)';
+      ctx.fillRect(x0, padT, Math.max(1, x1 - x0), plotH);
+      ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,.9)'; ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.lineWidth = 1.6 * dpr;
+      ctx.beginPath(); ctx.moveTo(x0, padT); ctx.lineTo(x0, padT + plotH); ctx.moveTo(x1, padT); ctx.lineTo(x1, padT + plotH); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = '#fbbf24'; ctx.font = '700 ' + (10 * dpr) + 'px system-ui,sans-serif'; ctx.textBaseline = 'top';
+      ctx.textAlign = 'left'; ctx.fillText('🔔 ' + bp.start.toFixed(2) + '초', Math.min(x0 + 3 * dpr, w - padR - 62 * dpr), padT + 1 * dpr);
+      ctx.textAlign = 'right'; ctx.fillText(bp.end.toFixed(2) + '초', Math.max(x1 - 3 * dpr, padL + 46 * dpr), padT + 1 * dpr);
+    }
     const res = S.video.result;
     if (res) {
       const yW = function (v) { return padT + (1 - clamp(v, 0, 1)) * plotH; };
@@ -3139,12 +4131,12 @@ input[type="range"]{
         for (let i = 0; i < res.audioCurve.length; i++) { const p = res.audioCurve[i]; const x = xOf(p.tMs), y = yA(p.db); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
         ctx.strokeStyle = 'rgba(167,139,250,.75)'; ctx.lineWidth = 1.1 * dpr; ctx.stroke();
       }
-      // 감지 신호 (정규화 0~1) 또는 수직 이동 파형
+      // 감지 신호 (정규화 0~1) 또는 수직 이동 파형 · 발목 y 정규화 파형
       const wave = res.wave;
       if (wave && wave.length) {
         ctx.beginPath();
         for (let i = 0; i < wave.length; i++) { const x = xOf(res.motionTimes[i]), y = yW(wave[i]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.7 * dpr; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.strokeStyle = res.sourceUsed === 'ankle' ? '#34d399' : '#38bdf8'; ctx.lineWidth = 1.7 * dpr; ctx.lineJoin = 'round'; ctx.stroke();
         // 감지 기준선 (prominence)
         if (res.promFrac != null) {
           ctx.save(); ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.setLineDash([4 * dpr, 4 * dpr]); ctx.lineWidth = dpr;
@@ -3268,13 +4260,13 @@ input[type="range"]{
       for (let ch = 0; ch < nch; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) mono[i] += d[i]; }
       if (nch > 1) for (let i = 0; i < n; i++) mono[i] /= nch;
       const env = CORE.audioEnvelopeFromSamples(mono, sr, { loHz: S.audio.loHz, hiHz: S.audio.hiHz });
-      return { ok: true, envDb: env.envDb, envDtMs: env.dtMs, blockMs: env.blockMs, sr: sr, dur: buf.duration, nch: nch };
+      return { ok: true, envDb: env.envDb, envDtMs: env.dtMs, blockMs: env.blockMs, sr: sr, dur: buf.duration, nch: nch, samples: mono };
     } catch (e) {
       return { ok: false, err: String(e && e.message ? e.message : e) };
     }
   }
 
-  /** 분석 결과의 원시 파형(모션 energy/flow + 오디오 엔벨로프)으로 피크를 즉시 재계산 (재스캔 없음) */
+  /** 분석 결과의 원시 파형(모션 energy/flow + 발목 y + 오디오 엔벨로프)으로 피크를 즉시 재계산 (재스캔 없음) */
   function recomputeVideoPeaks(opts) {
     const res = S.video.result;
     if (!res || !res.raw) return null;
@@ -3282,74 +4274,107 @@ input[type="range"]{
     const slow = S.video.slow || res.slow || 1;
     res.slow = slow;
     const coolMedia = S.video.cooldownMs * slow;
-    const source = S.video.source;
+    const requested = S.video.source;
     const sens = S.video.sens;
-    const frames = { times: res.raw.times, energy: res.raw.energy, flow: res.raw.flow };
-    const mAuto = CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: coolMedia });
-    let mVert = null;
-    if (source === 'vertical') mVert = CORE.detectMotionPeaks(frames, { mode: 'vertical', sens: sens, cooldownMs: coolMedia });
-    let audioEvents = [], audioStrength = 'weak', audioActiveFrac = 0;
-    if (res.raw.audioOk && res.raw.audioEnvDb) {
-      const ares = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, {
-        sens: sens, cooldownMs: coolMedia, blockMs: res.raw.audioBlockMs, centered: true
-      });
-      audioEvents = ares.peaks;
-      audioActiveFrac = ares.coarseCount ? (ares.activeBlocks / ares.coarseCount) : 0;
-      audioStrength = audioActiveFrac >= 0.6 ? 'strong' : (audioActiveFrac >= 0.25 ? 'medium' : 'weak');
-    }
     const notes = [];
-    let peaks = [], sourceUsed = 'motion', wave = null, promFrac = mAuto.promFrac, strength = mAuto.strength;
-    const mapMotion = function (p) { return { tMs: p.tMs, v: clamp(p.v, 0, 1), peakDb: null }; };
-    if (source === 'motion') {
-      peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
-    } else if (source === 'vertical') {
-      peaks = mVert.peaks.map(mapMotion); sourceUsed = 'vertical'; wave = mVert.norm; promFrac = mVert.promFrac; strength = mVert.strength;
-    } else if (source === 'audio') {
-      if (!res.raw.audioOk) {
-        peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
-        notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+    if (res.aiNote) notes.push(res.aiNote);
+    let sourceUsed = requested;
+    let peaks = [], wave = null, promFrac = null, strength = 'medium';
+    let ankle = null, mAuto = null, mVert = null, audioEvents = [], audioStrength = 'weak';
+    const frames = { times: res.raw.times, energy: res.raw.energy, flow: res.raw.flow };
+
+    if (requested === 'ankle') {
+      if (res.raw.ankle) {
+        const mode = S.video.ankleMode === 'both' ? 'both' : (S.video.ankleFoot === 'left' ? 'left' : 'right');
+        ankle = CORE.trackAnkles({ times: res.raw.ankle.times, left: res.raw.ankle.left, right: res.raw.ankle.right }, { mode: mode, sens: sens, cooldownMs: S.video.cooldownMs });
+        peaks = ankle.peaks.map(function (pt) { return { tMs: pt.tMs, v: clamp(pt.v, 0, 1), foot: pt.foot }; });
+        wave = ankle.shown; promFrac = ankle.promFrac; sourceUsed = 'ankle';
+        strength = ankle.activeFrac >= 0.6 ? 'strong' : (ankle.activeFrac >= 0.25 ? 'medium' : 'weak');
+        if (Math.max(ankle.leftValidFrac, ankle.rightValidFrac) < 0.2) notes.push('발목을 찾지 못한 프레임이 많아요 — 영상에 전신이 보이게 해 보세요');
+        else if (ankle.activeFrac < 0.2) notes.push('발목 움직임이 약해요 — 민감도를 올려 보세요');
       } else {
-        peaks = audioEvents.map(function (e) { return { tMs: e.tMs, v: null, peakDb: e.peakDb }; });
-        sourceUsed = 'audio'; strength = audioStrength;
+        notes.push('발목 추적 데이터가 없어 영상 모션(자동)으로 계산했어요 — [자동 분석 시작]을 누르면 AI 발목 추적으로 분석합니다');
+        sourceUsed = 'motion';
       }
-    } else { // hybrid
-      if (!res.raw.audioOk) {
-        peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm;
-        notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+    }
+    if (sourceUsed !== 'ankle') {
+      mAuto = CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: coolMedia });
+      if (requested === 'vertical') mVert = CORE.detectMotionPeaks(frames, { mode: 'vertical', sens: sens, cooldownMs: coolMedia });
+      let audioActiveFrac = 0;
+      if (res.raw.audioOk && res.raw.audioEnvDb) {
+        const ares = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, { sens: sens, cooldownMs: coolMedia, blockMs: res.raw.audioBlockMs, centered: true });
+        audioEvents = ares.peaks;
+        audioActiveFrac = ares.coarseCount ? (ares.activeBlocks / ares.coarseCount) : 0;
+        audioStrength = audioActiveFrac >= 0.6 ? 'strong' : (audioActiveFrac >= 0.25 ? 'medium' : 'weak');
+      }
+      const mapMotion = function (pt) { return { tMs: pt.tMs, v: clamp(pt.v, 0, 1), peakDb: null }; };
+      if (requested === 'vertical' && mVert) {
+        peaks = mVert.peaks.map(mapMotion); sourceUsed = 'vertical'; wave = mVert.norm; promFrac = mVert.promFrac; strength = mVert.strength;
+      } else if (requested === 'audio') {
+        if (!res.raw.audioOk) {
+          peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm; promFrac = mAuto.promFrac; strength = mAuto.strength;
+          notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+        } else {
+          peaks = audioEvents.map(function (e) { return { tMs: e.tMs, v: null, peakDb: e.peakDb }; });
+          sourceUsed = 'audio'; strength = audioStrength;
+        }
+      } else if (requested === 'hybrid') {
+        if (!res.raw.audioOk) {
+          peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm; promFrac = mAuto.promFrac; strength = mAuto.strength;
+          notes.push('오디오 트랙을 읽지 못해 영상 모션(자동)으로 분석했습니다');
+        } else {
+          const unitCool = Math.min(coolMedia, 95 * slow);
+          const mH = (unitCool === coolMedia) ? mAuto : CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: unitCool });
+          let aH = audioEvents;
+          if (unitCool !== coolMedia) {
+            const ares2 = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, { sens: sens, cooldownMs: unitCool, blockMs: res.raw.audioBlockMs, centered: true });
+            aH = ares2.peaks;
+          }
+          const matched = CORE.matchHybrid(aH, mH.peaks, 90 * slow);
+          matched.sort(function (a, b) { return a.tMs - b.tMs; });
+          let lastT = -1e9;
+          for (let i = 0; i < matched.length; i++) {
+            if (matched[i].tMs - lastT >= coolMedia) { lastT = matched[i].tMs; peaks.push({ tMs: matched[i].tMs, v: null, peakDb: null }); }
+          }
+          sourceUsed = 'hybrid'; wave = mAuto.norm; promFrac = mAuto.promFrac;
+          strength = (mAuto.strength === 'strong' && audioStrength === 'strong') ? 'strong' : ((mAuto.strength !== 'weak' || audioStrength !== 'weak') ? 'medium' : 'weak');
+          if (!peaks.length) notes.push('모션·오디오가 ±' + Math.round(90 * slow) + 'ms 안에 함께 잡힌 피크가 없었습니다');
+        }
       } else {
-        // 하이브리드: 매칭 단계에서는 양발 펄스 수준의 짧은 내부 쿨다운(≤95ms)으로 두 신호의 피크를 모두 잡아
-        // ±90ms 안에서 일치시킨 뒤, 사용자 쿨다운으로 중복을 정리한다 (기본 220ms → 오른발·단일, 85ms → 양발).
-        const unitCool = Math.min(coolMedia, 95 * slow);
-        const mH = (unitCool === coolMedia) ? mAuto : CORE.detectMotionPeaks(frames, { mode: 'auto', sens: sens, cooldownMs: unitCool });
-        let aH = audioEvents;
-        if (unitCool !== coolMedia) {
-          const ares2 = CORE.detectAudioEnvelopePeaks(res.raw.audioEnvDb, res.raw.audioEnvDtMs, { sens: sens, cooldownMs: unitCool, blockMs: res.raw.audioBlockMs, centered: true });
-          aH = ares2.peaks;
-        }
-        const matched = CORE.matchHybrid(aH, mH.peaks, 90 * slow);
-        matched.sort(function (a, b) { return a.tMs - b.tMs; });
-        let lastT = -1e9;
-        for (let i = 0; i < matched.length; i++) {
-          if (matched[i].tMs - lastT >= coolMedia) { lastT = matched[i].tMs; peaks.push({ tMs: matched[i].tMs, v: null, peakDb: null }); }
-        }
-        sourceUsed = 'hybrid'; wave = mAuto.norm;
-        strength = (mAuto.strength === 'strong' && audioStrength === 'strong') ? 'strong' : ((mAuto.strength !== 'weak' || audioStrength !== 'weak') ? 'medium' : 'weak');
-        if (!peaks.length) notes.push('모션·오디오가 ±' + Math.round(90 * slow) + 'ms 안에 함께 잡힌 피크가 없었습니다');
+        peaks = mAuto.peaks.map(mapMotion); sourceUsed = 'motion'; wave = mAuto.norm; promFrac = mAuto.promFrac; strength = mAuto.strength;
       }
     }
     peaks.sort(function (a, b) { return a.tMs - b.tMs; });
+    // ---- 비프음 구간 컷: 시작 비프음 ~ 종료 비프음 사이의 피크만 카운트 ----
+    const b = S.video.beep;
+    const allPeakCount = peaks.length;
+    const beepActive = !!(b && b.active && b.start != null && b.end != null);
+    if (beepActive) {
+      const tolMs = 12; // 비프음 시각 오차 허용(0.012초)
+      peaks = CORE.filterPeaksByRange(peaks, b.start * 1000 - tolMs, b.end * 1000 + tolMs);
+    }
     res.peaks = peaks;
+    res.allPeaks = allPeakCount;
+    res.beepFiltered = beepActive;
+    res.beep = beepActive ? { start: b.start, end: b.end, gap: b.end - b.start } : null;
     res.sourceUsed = sourceUsed;
+    res.sourceRequested = requested;
     res.notes = notes;
     res.wave = wave;
     res.promFrac = promFrac;
-    res.motionPeaks = mAuto.peaks;
+    res.motionPeaks = mAuto ? mAuto.peaks : (res.motionPeaks || null);
     res.verticalPeaks = mVert ? mVert.peaks : null;
     res.audioPeaks = audioEvents;
     res.audioPeakCount = audioEvents.length;
     res.signalStrength = strength;
     res.audioStrength = audioStrength;
-    res.motionStats = { eSpanMedian: mAuto.eSpanMedian, fSpanMedian: mAuto.fSpanMedian, activeFrac: mAuto.activeFrac };
+    res.motionStats = mAuto ? { eSpanMedian: mAuto.eSpanMedian, fSpanMedian: mAuto.fSpanMedian, activeFrac: mAuto.activeFrac } : null;
+    res.ankleMode = ankle ? ankle.mode : null;
+    res.ankleFoot = (ankle && ankle.mode !== 'both') ? S.video.ankleFoot : null;
+    res.ankleFootPeaks = ankle ? { left: ankle.footPeaks.left, right: ankle.footPeaks.right } : null;
+    res.anklePeakCount = ankle ? ankle.peaks.length : 0;
+    res.ankleActiveFrac = ankle ? ankle.activeFrac : null;
+    res.ankleValidFrac = ankle ? Math.max(ankle.leftValidFrac, ankle.rightValidFrac) : null;
     S.video.selectedPeak = -1;
     S.detected = peaks.length;
     S.manualAdj = 0;
@@ -3370,6 +4395,8 @@ input[type="range"]{
     el.vidVideo.src = vidUrl; el.vidVideo.load();
     S.video.result = null; S.video.selectedPeak = -1; S.video.recordId = null; S.video.loaded = false; S.video._keep = null;
     S.video.fps = 0; vidFpsPending = null;
+    vidAudio = null; vidScan = null; resetBeepForNewFile();
+    clearAnkleOverlay(el.vidAnkleOverlay);
     el.vidAnalyzeBtn.disabled = true; el.vidPlayBtn.disabled = true;
     el.vidMeta.dataset.state = 'busy'; el.vidMeta.textContent = '영상 여는 중…';
     el.vidPlaceholder.hidden = false; el.vidRoi.hidden = true;
@@ -3410,6 +4437,9 @@ input[type="range"]{
         updateVidTimeLabel(); drawVideoTimeline();
       });
       vidFpsPending.catch(function () {});
+      // v3: 영상을 불러오면 오디오에서 비프음 구간을 자동으로 찾는다 (백그라운드)
+      S.video.beep.status = 'scanning'; updateBeepUI();
+      runBeepDetect(S.video.beepPreset || 'auto').catch(function () {});
     });
   }
 
@@ -3433,22 +4463,50 @@ input[type="range"]{
     setVidUIState('analyzing'); refreshHudPhase();
     el.vidProgressWrap.hidden = false; setVidProgress(0, '분석 준비 중…');
     if (el.vidGuide) el.vidGuide.hidden = true;
+    clearAnkleOverlay(el.vidAnkleOverlay);
     await yieldUI();
     // fps 확인(짧은 재생 프로브)이 아직 끝나지 않았으면 기다린다 — 분석 중 겹치지 않도록
     if (!(S.video.fps > 0) && vidFpsPending) { try { await vidFpsPending; } catch (e) {} await yieldUI(); }
     if (S.video.cancelRequested) { finishVideoCancel(); return; }
     const fps = (S.video.fps > 0 && S.video.fps < 125) ? S.video.fps : 30, duration = S.video.duration || v.duration, slow = S.video.slow || 1;
-    // ---- 1) 영상 모션 분석 (프레임 단위 seek) → 원시 파형(에너지·수직 흐름·수직 엣지 변화·적분 위치) 저장 ----
+    const wantAnkle = S.video.source === 'ankle';
+    let landmarker = null, aiNote = '';
+    if (wantAnkle) {
+      // AI 발목 엔진: MediaPipe 모델 로드 (실패 시 모션 자동으로 폴백)
+      try {
+        setVidProgress(0.01, 'AI 발목 모델 불러오는 중…'); await yieldUI();
+        landmarker = await loadAnkleAI();
+      } catch (e) {
+        landmarker = null;
+        aiNote = 'AI 발목 모델을 불러오지 못해(오프라인/차단) 영상 모션(자동)으로 대신 분석했어요';
+        S.video.source = 'motion'; S.video.motionSource = 'motion'; syncEngineUI();
+        toast('AI 모델을 불러오지 못해 영상 모션(자동)으로 대신 분석해요', 'warn');
+      }
+    } else if (MP.landmarker) setAnkleAiStatus('ok', 'AI 준비됨 (' + MP.delegate + ')');
+    if (S.video.cancelRequested) { finishVideoCancel(); return; }
+    // ---- 1) 프레임 스캔: 모션 파형(항상) + 발목 AI(선택) ----
     const tracker = new CORE.MotionTracker({ w: GRID_W, h: GRID_H, peak: { prominence: CORE.motionProminenceFromSens(S.video.sens), cooldownMs: S.video.cooldownMs * slow } });
     const times = [], energyArr = [], flowArr = [], vEnergyArr = [], posArr = [];
     const totalFrames = Math.max(1, Math.floor(duration * fps));
     const roi = S.video.roi;
     const gcanvas = document.createElement('canvas'); gcanvas.width = GRID_W; gcanvas.height = GRID_H;
     const gctx = gcanvas.getContext('2d', { willReadFrequently: true });
+    let pcanvas = null, pctx = null;
+    if (landmarker) {
+      const mw = S.video.w || v.videoWidth || 720, mh = S.video.h || v.videoHeight || 1280;
+      const sc = Math.min(1, 512 / Math.max(mw, mh));
+      pcanvas = document.createElement('canvas'); pcanvas.width = Math.max(64, Math.round(mw * sc)); pcanvas.height = Math.max(64, Math.round(mh * sc));
+      pctx = pcanvas.getContext('2d', { willReadFrequently: true });
+    }
+    let ankleRaw = null;
+    if (landmarker) {
+      ankleRaw = { times: new Float32Array(totalFrames + 1), left: new Float32Array(totalFrames + 1), right: new Float32Array(totalFrames + 1), poseOk: new Uint8Array(totalFrames + 1), skel: new Array(totalFrames + 1), valid: 0 };
+      ankleRaw.left.fill(NaN); ankleRaw.right.fill(NaN);
+    }
     const progMotion = 0.86;
     let cancelled = false;
     const frameDtMs = 1000 / fps;
-    let lastMt = -1e9;
+    let lastMt = -1e9, lastPoseT = 0;
     for (let i = 0; i <= totalFrames; i++) {
       if (S.video.cancelRequested) { cancelled = true; break; }
       // 프레임 경계에서 반올림 오차가 생기지 않도록 프레임 중앙 시각으로 seek
@@ -3473,16 +4531,49 @@ input[type="range"]{
       const tMs = i * frameDtMs;
       const r = tracker.push(grid, GRID_W, GRID_H, tMs);
       times.push(tMs); energyArr.push(r.energy); flowArr.push(r.flow); vEnergyArr.push(r.verticalEnergy); posArr.push(r.signal);
+      if (landmarker && ankleRaw) {
+        try {
+          pctx.imageSmoothingEnabled = true;
+          pctx.drawImage(v, 0, 0, pcanvas.width, pcanvas.height);
+          const ts = nextPoseTs(i === 0 ? 1 : (tMs - lastPoseT)); lastPoseT = tMs;
+          const pr = landmarker.detectForVideo(pcanvas, ts);
+          ankleRaw.times[i] = tMs;
+          const lms = poseList(pr);
+          if (lms) {
+            const pts = lms[0];
+            const la = pts[27], ra = pts[28];
+            if (la && (la.visibility == null || la.visibility >= 0.3)) ankleRaw.left[i] = la.y;
+            if (ra && (ra.visibility == null || ra.visibility >= 0.3)) ankleRaw.right[i] = ra.y;
+            ankleRaw.poseOk[i] = 1; ankleRaw.valid++;
+            ankleRaw.skel[i] = posePoints(pr);
+          }
+        } catch (e) { /* 프레임 1개 실패는 건너뜀 */ }
+      }
       if (i % 3 === 0) {
-        setVidProgress(progMotion * i / totalFrames, '영상 모션 분석 중… 프레임 ' + i + ' / ' + (totalFrames + 1));
+        setVidProgress(progMotion * i / totalFrames, (landmarker ? 'AI 발목 추적 분석 중… 프레임 ' : '영상 모션 분석 중… 프레임 ') + i + ' / ' + (totalFrames + 1));
         await yieldUI();
       }
     }
     if (cancelled) { finishVideoCancel(); return; }
     try { v.currentTime = 0; } catch (e) {}
-    // ---- 2) 오디오 트랙 (항상 디코딩 — 소스 전환 시 재분석 없이 즉시 재계산용) ----
+    let ankleData = null;
+    if (ankleRaw) {
+      const validFrac = ankleRaw.valid / (totalFrames + 1);
+      if (validFrac >= 0.12) ankleData = ankleRaw;
+      else {
+        aiNote = '사람(발목)을 찾지 못해 영상 모션(자동)으로 대신 분석했어요';
+        S.video.source = 'motion'; S.video.motionSource = 'motion'; syncEngineUI();
+        toast('사람을 찾지 못해 영상 모션으로 대신 분석했어요', 'warn');
+      }
+    }
+    // ---- 2) 오디오 트랙 (항상 디코딩 — 소스 전환·비프음 구간에 재분석 없이 사용) ----
     setVidProgress(0.88, '오디오 트랙 분석 중…'); await yieldUI();
-    const audioRes = await analyzeVideoAudio(file);
+    let audioRes;
+    if (vidAudio && vidAudio.key === vidKey()) audioRes = vidAudio;
+    else {
+      audioRes = await analyzeVideoAudio(file);
+      if (audioRes.ok) { audioRes.key = vidKey(); vidAudio = audioRes; vidScan = null; }
+    }
     if (S.video.cancelRequested) { finishVideoCancel(); return; }
     setVidProgress(0.96, '피크 계산 중…'); await yieldUI();
     // 오디오 커브(그리기용, 최대 ~1500점)
@@ -3494,12 +4585,13 @@ input[type="range"]{
     S.video.result = {
       raw: {
         times: times, energy: energyArr, flow: flowArr, vEnergy: vEnergyArr, pos: posArr,
+        ankle: ankleData ? { times: ankleData.times, left: ankleData.left, right: ankleData.right, skel: ankleData.skel, poseOk: ankleData.poseOk } : null,
         audioOk: !!audioRes.ok, audioEnvDb: audioRes.ok ? audioRes.envDb : null, audioEnvDtMs: audioRes.envDtMs,
         audioBlockMs: audioRes.blockMs
       },
       motionTimes: times, audioCurve: audioCurve, audioOk: !!audioRes.ok,
       audioThresholdDb: null, fps: fps, duration: duration, slow: slow,
-      sourceRequested: S.video.source, notes: [], file: S.video.name, analyzedAt: Date.now()
+      sourceRequested: S.video.source, notes: [], aiNote: aiNote, file: S.video.name, analyzedAt: Date.now()
     };
     S.video.analyzing = false;
     recomputeVideoPeaks({ syncRecord: false });
@@ -3532,6 +4624,8 @@ input[type="range"]{
   function onVidAddClick() {
     const res = S.video.result; if (!res) return;
     const tMs = clamp((el.vidVideo.currentTime || 0) * 1000, 0, (S.video.duration || 0) * 1000);
+    const bp = S.video.beep;
+    if (bp && bp.active && (tMs < bp.start * 1000 - 12 || tMs > bp.end * 1000 + 12)) { toast('비프음 구간(' + bp.start.toFixed(2) + '~' + bp.end.toFixed(2) + '초) 밖이라 카운트에서 제외돼요', 'warn'); return; }
     const pk = { tMs: tMs, v: null, manual: true };
     res.peaks.push(pk);
     res.peaks.sort(function (a, b) { return a.tMs - b.tMs; });
@@ -3555,14 +4649,18 @@ input[type="range"]{
     if (!S.video.loaded) return;
     if (el.vidVideo.paused) {
       const end = S.video.duration || 0;
-      if (el.vidVideo.currentTime >= end - 0.05) el.vidVideo.currentTime = 0;
+      const bp = S.video.beep;
+      if (S.video.playSegment && bp && bp.active && bp.start != null && bp.end != null) {
+        const t = el.vidVideo.currentTime || 0;
+        if (t < bp.start - 0.03 || t >= bp.end - 0.05) { try { el.vidVideo.currentTime = bp.start; } catch (e) {} }
+      } else if (el.vidVideo.currentTime >= end - 0.05) el.vidVideo.currentTime = 0;
       const p = el.vidVideo.play();
       if (p && p.catch) p.catch(function () {});
     } else el.vidVideo.pause();
   }
   function setVidSens(v) {
     v = clamp(Math.round(Number(v)), 1, 10); S.video.sens = v;
-    const pf = CORE.motionPromFracFromSens(v);
+    const pf = S.video.source === 'ankle' ? CORE.anklePromFracFromSens(v) : CORE.motionPromFracFromSens(v);
     el.vidSens.value = String(v); el.vidSensVal.textContent = v + ' · 감도 ' + Math.round(pf * 100) + '%';
   }
   function setVidCooldown(ms) {
@@ -3636,8 +4734,8 @@ input[type="range"]{
     if (now - lastHudTick > 80) { lastHudTick = now; updateHudTime(); updateMiniHud(); }
     if (now - lastStatsTick > 250) { lastStatsTick = now; updateStats(); }
     if (S.tab === 'audio') drawAudioGraph(now);
-    else if (S.tab === 'camera') drawCamGraph(now);
-    else if (S.tab === 'video' && S.video.loaded) drawVideoTimeline();
+    else if (S.tab === 'camera') { drawCamGraph(now); if (S.cam.mode === 'ankle') drawCamAnkleOverlay(); }
+    else if (S.tab === 'video' && S.video.loaded) { drawVideoTimeline(); drawVidAnkleOverlay(); enforceSegmentPlayback(); }
   }
 
   // ------------------------------------------------------------ bind & boot
@@ -3704,7 +4802,9 @@ input[type="range"]{
     // camera tab
     el.camBtn.addEventListener('click', onCamBtnClick);
     el.camFlipBtn.addEventListener('click', onCamFlipClick);
-    el.camMode.addEventListener('change', function () { setCamMode(el.camMode.value); toast(S.cam.mode === 'vertical' ? '감지 방식: 수직 이동 (정밀)' : '감지 방식: 움직임 에너지 (자동)'); });
+    el.camMode.addEventListener('change', function () { setCamMode(el.camMode.value); toast(S.cam.mode === 'vertical' ? '감지 방식: 수직 이동 (정밀)' : (S.cam.mode === 'ankle' ? '감지 방식: AI 발목 추적 (실험)' : '감지 방식: 움직임 에너지 (자동)')); });
+    if (el.camAnkleModeRow) $$('.step-mode-btn', el.camAnkleModeRow).forEach(function (b) { b.addEventListener('click', function () { setCamAnkleMode(b.dataset.ankleMode); toast(S.cam.ankleMode === 'both' ? '카메라 발목 추적: 양발 모드' : '카메라 발목 추적: 번갈아뛰기 · ' + (S.cam.ankleFoot === 'right' ? '오른발(28)' : '반대발(27)') + '만'); }); });
+    if (el.camAnkleFootSwap) el.camAnkleFootSwap.addEventListener('click', swapCamAnkleFoot);
     $$('.roi-preset', el.roiPresetsCam).forEach(function (b) { b.addEventListener('click', function () { applyRoiPreset('cam', b.dataset.roi); }); });
     el.camSens.addEventListener('input', function () { setCamSens(Number(el.camSens.value)); });
     el.camCool.addEventListener('input', function () { setCamCooldown(Number(el.camCool.value)); });
@@ -3717,10 +4817,18 @@ input[type="range"]{
     el.vidVideo.addEventListener('play', function () { el.vidPlayBtn.textContent = '⏸ 일시정지'; });
     el.vidVideo.addEventListener('pause', function () { el.vidPlayBtn.textContent = '▶ 재생'; });
     el.vidVideo.addEventListener('ended', function () { el.vidPlayBtn.textContent = '▶ 재생'; });
-    el.vidVideo.addEventListener('timeupdate', function () { updateVidTimeLabel(); });
+    el.vidVideo.addEventListener('timeupdate', function () { updateVidTimeLabel(); enforceSegmentPlayback(); });
     el.vidTimeline.addEventListener('click', onVidTimelineClick);
     el.vidSlow.addEventListener('change', function () { S.video.slow = clamp(Number(el.vidSlow.value) || 1, 1, 8); if (S.video.result && S.video.result.raw) recomputeVideoPeaks(); });
-    el.vidSource.addEventListener('change', function () { S.video.source = el.vidSource.value; liveUpdateVideoParams(); });
+    el.vidSource.addEventListener('change', function () { S.video.source = el.vidSource.value; S.video.motionSource = el.vidSource.value; syncEngineUI(); liveUpdateVideoParams(); });
+    if (el.vidEngineRow) $$('.engine-btn', el.vidEngineRow).forEach(function (b) { b.addEventListener('click', function () { setVidEngine(b.dataset.engine); toast(b.dataset.engine === 'ankle' ? 'AI 발목 추적 엔진' : '영상 모션(자동) 엔진'); }); });
+    if (el.ankleModeRow) $$('.step-mode-btn', el.ankleModeRow).forEach(function (b) { b.addEventListener('click', function () { setVidAnkleMode(b.dataset.ankleMode); }); });
+    if (el.ankleFootSwap) el.ankleFootSwap.addEventListener('click', swapAnkleFoot);
+    if (el.beepPresetRow) $$('.beep-preset', el.beepPresetRow).forEach(function (b) { b.addEventListener('click', function () { runBeepDetect(b.dataset.beep).catch(function (e) { toast('비프음 분석 오류: ' + (e && e.message ? e.message : e), 'warn'); }); }); });
+    if (el.beepRescanBtn) el.beepRescanBtn.addEventListener('click', function () { const p = S.video.beepPreset === 'full' ? 'auto' : (S.video.beepPreset || 'auto'); runBeepDetect(p).catch(function () {}); });
+    if (el.beepStart) el.beepStart.addEventListener('change', onBeepFineChange);
+    if (el.beepEnd) el.beepEnd.addEventListener('change', onBeepFineChange);
+    if (el.chkPlaySegment) el.chkPlaySegment.addEventListener('change', function () { S.video.playSegment = el.chkPlaySegment.checked; if (S.video.playSegment) enforceSegmentPlayback(); });
     $$('.roi-preset', el.roiPresetsVid).forEach(function (b) { b.addEventListener('click', function () { applyRoiPreset('vid', b.dataset.roi); }); });
     el.vidSens.addEventListener('input', function () { setVidSens(Number(el.vidSens.value)); if (S.video.result && S.video.result.raw && !S.video.analyzing) recomputeVideoPeaks(); });
     el.vidCool.addEventListener('input', function () { setVidCooldown(Number(el.vidCool.value)); if (S.video.result && S.video.result.raw && !S.video.analyzing) recomputeVideoPeaks(); });
@@ -3756,6 +4864,7 @@ input[type="range"]{
     roiVid = createRoi('vid', el.vidWrap, el.vidRoi, el.vidRoiHandle,
       function () { return S.video.roi; },
       function (r) { S.video.roi = r; $$('.roi-preset', el.roiPresetsVid).forEach(function (b) { b.classList.remove('active'); }); });
+    syncEngineUI(); updateBeepUI(); applyBeepPresetUI();
     bindEvents();
     updateCounter(false); updateStats(); updateHudTime(); updateHudPhaseBoot();
     requestAnimationFrame(tick);
@@ -3814,16 +4923,23 @@ input[type="range"]{
         phase: S.phase, elapsedMs: elMs, durationMs: S.durationMs, rate: elMs > 500 && count > 0 ? count / (elMs / 1000) : null,
         countdownOn: S.countdownOn, soundOn: S.soundOn,
         audio: { micOn: S.audio.micOn, adaptive: S.audio.adaptive, sens: S.audio.sens, thresholdDb: S.audio.thresholdDb, cooldownMs: S.audio.cooldownMs, loHz: S.audio.loHz, hiHz: S.audio.hiHz, calibActive: calib.active, calibAuto: calib.auto, calibSamples: calib.samples.length, totalPeaks: S.audio.totalPeaks, liveLevelDb: S.audio.liveLevelDb, liveThrDb: (audioDet ? audioDet.curThrDb : null), liveThrActive: !!(audioDet && audioDet.curThrDb != null), levelText: el.audLevelText ? el.audLevelText.textContent : '', modeChip: el.audioModeChip ? el.audioModeChip.textContent : '' },
-        cam: { on: S.cam.on, facing: S.cam.facing, mode: S.cam.mode, sens: S.cam.sens, cooldownMs: S.cam.cooldownMs, hybrid: S.cam.hybrid, fps: S.cam.fps, roi: Object.assign({}, S.cam.roi), hybridStats: Object.assign({}, S.cam.hybridStats) },
+        cam: { on: S.cam.on, facing: S.cam.facing, mode: S.cam.mode, sens: S.cam.sens, cooldownMs: S.cam.cooldownMs, hybrid: S.cam.hybrid, fps: S.cam.fps, ankleMode: S.cam.ankleMode, ankleFoot: S.cam.ankleFoot, ankleState: S.cam.ankleState, roi: Object.assign({}, S.cam.roi), hybridStats: Object.assign({}, S.cam.hybridStats) },
         video: {
           loaded: S.video.loaded, name: S.video.name, duration: S.video.duration, fps: S.video.fps, w: S.video.w, h: S.video.h, slow: S.video.slow, source: S.video.source,
+          motionSource: S.video.motionSource, ankleMode: S.video.ankleMode, ankleFoot: S.video.ankleFoot, beepPreset: S.video.beepPreset, playSegment: S.video.playSegment,
+          beep: { active: S.video.beep.active, start: S.video.beep.start, end: S.video.beep.end, gap: S.video.beep.gap, freq: S.video.beep.freq, status: S.video.beep.status, preset: S.video.beep.preset, kind: S.video.beep.kind, manual: !!S.video.beep.manual, ms: S.video.beep.ms || 0, reason: S.video.beep.reason || '' },
+          ai: { status: S.video.ai.status, msg: S.video.ai.msg, delegate: MP.delegate, loaded: !!MP.landmarker },
           sens: S.video.sens, cooldownMs: S.video.cooldownMs, analyzing: S.video.analyzing, selectedPeak: S.video.selectedPeak, recordId: S.video.recordId,
           result: res ? {
-            peaks: res.peaks.length, sourceUsed: res.sourceUsed, notes: res.notes.slice(), frames: res.motionTimes ? res.motionTimes.length : 0,
+            peaks: res.peaks.length, sourceUsed: res.sourceUsed, sourceRequested: res.sourceRequested, notes: res.notes.slice(), frames: res.motionTimes ? res.motionTimes.length : 0,
             audioOk: res.audioOk, audioEvents: res.audioPeakCount || 0, motionEvents: res.motionPeaks ? res.motionPeaks.length : 0,
             verticalEvents: res.verticalPeaks ? res.verticalPeaks.length : 0, audioThresholdDb: res.audioThresholdDb,
             signalStrength: res.signalStrength, audioStrength: res.audioStrength, promFrac: res.promFrac,
             waveLen: res.wave ? res.wave.length : 0, motionStats: res.motionStats ? Object.assign({}, res.motionStats) : null,
+            allPeaks: res.allPeaks != null ? res.allPeaks : res.peaks.length, beepFiltered: !!res.beepFiltered, beep: res.beep ? Object.assign({}, res.beep) : null,
+            ankleMode: res.ankleMode || null, ankleFoot: res.ankleFoot || null, ankleFootPeaks: res.ankleFootPeaks ? Object.assign({}, res.ankleFootPeaks) : null,
+            anklePeakCount: res.anklePeakCount || 0, ankleValidFrac: res.ankleValidFrac, ankleActiveFrac: res.ankleActiveFrac,
+            hasAnkleRaw: !!(res.raw && res.raw.ankle), aiNote: res.aiNote || '',
             guide: el.vidGuide ? el.vidGuide.textContent : '',
             peakTimes: res.peaks.map(function (p) { return Math.round(p.tMs); })
           } : null,
